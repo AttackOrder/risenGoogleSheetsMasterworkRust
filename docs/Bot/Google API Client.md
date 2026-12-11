@@ -6,12 +6,27 @@ tags: [bot, google]
 Code: `discordBot/src/google/`. A small hand-written client for Drive v3 and Sheets v4; no
 Google SDK is used.
 
-## Authentication (`auth.rs`)
-Service-account OAuth:
-1. Reads the JSON key (`client_email`, `private_key`, `token_uri`).
-2. Signs a JWT (RS256) with scopes `spreadsheets` and `drive`.
-3. Trades it for an access token at Google's token endpoint.
-4. Caches the token until about a minute before it expires.
+## Authentication (`auth.rs`, `login.rs`)
+Two modes, chosen by `[google] auth` ([[Configuration]]). Both use the scopes `spreadsheets`
+and `drive`, and cache the access token until about a minute before it expires.
+
+| | `service_account` (default) | `oauth` |
+|---|---|---|
+| Acts as | a service account | a real Google account |
+| Files owned by | the service account (no storage of its own) | that account |
+| Where sheets can go | a **Shared Drive** only | any folder the account can edit, including My Drive |
+| Secret files | `service-account.json` key | `oauth-client.json` + `oauth-token.json` |
+| How a token is got | sign a JWT (RS256) with the private key, trade it at Google's token endpoint | trade the saved refresh token at Google's token endpoint |
+
+**`risen-bot google-login [port]`** (`login.rs`) is the one-time sign-in for `oauth`: it prints a
+Google consent link (offline access, so Google returns a refresh token), waits on
+`http://localhost:<port>` (default 8085) for the browser to come back with a code, checks the
+`state` value, trades the code for a refresh token, looks up the account's email, and writes
+`oauth-token.json`. If it can't write the file (e.g. a read-only mount), it prints the JSON for
+you to save. Inside Docker it listens on all interfaces so the published port reaches it.
+
+If Google says a file can't be created because service accounts have no storage quota, the
+error adds a hint to use a Shared Drive folder or switch to `oauth`.
 
 ## Requests and retries (`mod.rs`)
 `GoogleClient::send` attaches the token and **retries up to 5 times** with doubling back-off

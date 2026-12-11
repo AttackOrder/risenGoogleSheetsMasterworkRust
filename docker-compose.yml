@@ -21,5 +21,6 @@ services:
       VET_API_KEY: ${VET_API_KEY}
     volumes:
       - ./config.toml:/app/config.toml:ro
-      - ./secrets:/app/secrets:ro
+      # Writable so `risen-bot google-login` can save its sign-in there (auth = "oauth").
+      - ./secrets:/app/secrets
     restart: unless-stopped

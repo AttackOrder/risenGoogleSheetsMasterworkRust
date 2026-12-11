@@ -9,7 +9,7 @@ them clickable).
 ## 1. Before the first real season
 These need doing before the bot runs a live league.
 
-- [ ] **Do the live setup**: Google Cloud service account, Shared Drive access, Discord app,
+- [ ] **Do the live setup**: Google sign-in (service account + Shared Drive, or OAuth + My Drive), Discord app,
   `config.toml` and `.env` ([[Setup Guide]]).
 - [ ] **Build and run the Docker image once.** It has never been built; Docker wasn't available
   when the project was written ([[Docker and Deployment]]).

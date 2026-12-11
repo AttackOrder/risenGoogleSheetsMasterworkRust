@@ -57,12 +57,18 @@ stored in a hidden "Manager ID" column.
 
 ## Quick start
 
-See the **[Setup Guide](docs/Setup%20Guide.md)** for Google Cloud, Shared Drive and Discord setup. In short:
+See the **[Setup Guide](docs/Setup%20Guide.md)** for Google Cloud, Shared Drive and Discord setup.
+The bot signs in to Google as a **service account**, which can only create sheets in a **Shared
+Drive**. Without a Shared Drive (e.g. a free Gmail account), set `auth = "oauth"` and sign the bot
+in as a regular Google account once with `risen-bot google-login`; sheets then go in that
+account's My Drive (see "OAuth instead of a service account" in the guide). In short, with a
+service account:
 
 ```powershell
 copy config.example.toml config.toml   # fill in IDs; for Docker set [backend] url = "http://backend:8080"
 copy .env.example .env                  # DISCORD_TOKEN, VET_API_KEY
-# put the service account key at secrets\service-account.json
+# Google Cloud → Service Accounts → Keys → Add key → JSON downloads the key file;
+# move it to secrets\service-account.json (Google generates it, don't create it by hand)
 docker compose build
 docker compose run --rm bot risen-bot setup-template 1moSQMCLilfnTEE6kP5p_ZFf7UeLpYh7Y-TyP3PtRKMI
 # paste the printed template id into config.toml, then:

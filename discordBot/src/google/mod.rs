@@ -1,37 +1,52 @@
-//! A small Google API client (Drive v3 and Sheets v4) authenticated as a service account.
+//! A small Google API client (Drive v3 and Sheets v4), signed in as a service account or,
+//! with OAuth, as a real Google account (see [`auth`]).
 
 pub mod auth;
 pub mod drive;
+pub mod login;
 pub mod sheets;
 
 use anyhow::{Context, Result};
-use auth::ServiceAccountAuth;
+use crate::config::{GoogleAuthMode, GoogleConfig};
+use auth::GoogleAuth;
 use reqwest::{RequestBuilder, StatusCode};
 use serde_json::Value;
 use std::sync::Arc;
 use std::time::Duration;
 
+pub fn http_client() -> Result<reqwest::Client> {
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(60))
+        .build()
+        .context("building HTTP client")
+}
+
 #[derive(Clone)]
 pub struct GoogleClient {
     http: reqwest::Client,
-    auth: Arc<ServiceAccountAuth>,
+    auth: Arc<GoogleAuth>,
 }
 
 impl GoogleClient {
-    pub fn new(service_account_key_path: &str) -> Result<Self> {
-        let http = reqwest::Client::builder()
-            .timeout(Duration::from_secs(60))
-            .build()
-            .context("building HTTP client")?;
-        let auth = ServiceAccountAuth::from_file(service_account_key_path, http.clone())?;
+    pub fn new(cfg: &GoogleConfig) -> Result<Self> {
+        let http = http_client()?;
+        let auth = match cfg.auth {
+            GoogleAuthMode::ServiceAccount => GoogleAuth::service_account(&cfg.service_account_key_path, http.clone())?,
+            GoogleAuthMode::Oauth => GoogleAuth::oauth(&cfg.oauth_client_path, &cfg.oauth_token_path, http.clone())?,
+        };
         Ok(Self {
             http,
             auth: Arc::new(auth),
         })
     }
 
-    pub fn service_account_email(&self) -> &str {
-        self.auth.client_email()
+    /// Who the bot acts as, e.g. "service account x@y.iam.gserviceaccount.com".
+    pub fn identity(&self) -> String {
+        self.auth.identity()
+    }
+
+    pub fn is_service_account(&self) -> bool {
+        self.auth.is_service_account()
     }
 
     /// Sends a request built by `build`, retrying rate limits and server errors.
@@ -69,6 +84,13 @@ impl GoogleClient {
                 .ok()
                 .and_then(|v| v["error"]["message"].as_str().map(String::from))
                 .unwrap_or(text);
+            if message.contains("storage quota") && self.is_service_account() {
+                anyhow::bail!(
+                    "Google API error ({status}): {message}\n\nThe folder in [google] shared_folder_id is not in a \
+                     Shared Drive. Use a Shared Drive folder, or sign in as a regular Google account with \
+                     auth = \"oauth\" (see \"OAuth instead of a service account\" in the Setup Guide)."
+                );
+            }
             anyhow::bail!("Google API error ({status}): {message}");
         }
         unreachable!("retry loop always returns")

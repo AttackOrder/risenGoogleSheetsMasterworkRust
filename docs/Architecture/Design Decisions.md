@@ -22,9 +22,15 @@ The sheet code finds things by their labels ("Top", "Week 1", "Qualification", "
 rather than hard-coded cell addresses. Small manual layout changes don't break the bot.
 See [[Season Sheet Layout]].
 
-## Shared Drive only
-Service accounts have no Drive storage of their own, so they can only create files in a Shared
-Drive. See [[Setup Guide]].
+## Service account or OAuth
+The default is a **service account**: no person's account is involved and nothing expires. But
+service accounts have no Drive storage of their own, so files they create must live in a
+**Shared Drive**, which needs Google Workspace.
+
+For setups without a Shared Drive, `auth = "oauth"` lets the bot act as a real Google account
+(ideally a dedicated one), which owns the files and stores them in its My Drive. The cost is a
+one-time browser sign-in, and the OAuth app has to be published so the sign-in doesn't expire
+after 7 days. See [[Google API Client]] and [[Setup Guide]].
 
 ## Captains identified by Discord ID
 The Manager column shows a display name, which can change. The manager's Discord user ID is kept

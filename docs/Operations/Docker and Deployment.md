@@ -18,7 +18,7 @@ it runs natively.
 | Service | Command | Needs |
 |---|---|---|
 | `backend` | `risen-backend` | `VET_API_KEY` from `.env`; port 8080 published |
-| `bot` | `risen-bot` | `DISCORD_TOKEN`, `VET_API_KEY`; mounts `config.toml` and `secrets/` read-only |
+| `bot` | `risen-bot` | `DISCORD_TOKEN`, `VET_API_KEY`; mounts `config.toml` read-only and `secrets/` writable (so `google-login` can save its sign-in) |
 
 The bot reaches the backend at `http://backend:8080` inside the compose network. Publishing port
 8080 is only needed if something outside Docker calls `/vet` (or, later, Riot's callback). If not,
@@ -34,6 +34,7 @@ docker compose restart bot        # after editing config.toml
 docker compose build; docker compose up -d   # after pulling new code
 docker compose down               # stop
 docker compose run --rm bot risen-bot setup-template <id>   # one-off template creation
+docker compose run --rm -p 8085:8085 bot risen-bot google-login   # one-off sign-in, auth = "oauth" only
 ```
 
 ## Hosting notes

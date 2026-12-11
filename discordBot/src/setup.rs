@@ -16,13 +16,13 @@ use std::collections::HashMap;
 const SCHEDULE_TEAM_BG: Color = Color::rgb(0xd9, 0xea, 0xd3);
 
 pub async fn setup_template(cfg: &Config, google: &GoogleClient, source_id: &str) -> Result<()> {
-    println!("Service account: {}", google.service_account_email());
+    println!("Signed in as {}", google.identity());
     let file = google
         .drive_copy(source_id, "TEMPLATE - Season Sheet", &cfg.google.shared_folder_id, &HashMap::new())
         .await
         .context("copying the source sheet (does the service account have access to it and to the folder?)")?;
     let id = file.id.as_str();
-    println!("Copied to {} ({id}); clearing data…", file.name);
+    println!("Copied to {} ({id}); clearing data...", file.name);
 
     clear_teams(google, id, &cfg.league.region).await?;
     clear_schedule(google, id).await?;

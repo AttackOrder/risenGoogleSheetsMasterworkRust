@@ -26,15 +26,48 @@ pub struct DiscordConfig {
     pub log_channel_id: u64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GoogleAuthMode {
+    /// A service account; files must live in a Shared Drive.
+    #[default]
+    ServiceAccount,
+    /// A real Google account signed in with `risen-bot google-login`; files can live in its My Drive.
+    Oauth,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct GoogleConfig {
-    /// Path to the service account's JSON key file.
+    /// How the bot signs in to Google.
+    #[serde(default)]
+    pub auth: GoogleAuthMode,
+    /// `service_account` mode: path to the service account's JSON key file.
+    #[serde(default = "default_service_account_key_path")]
     pub service_account_key_path: String,
-    /// Shared Drive folder that holds season sheets and screenshot folders.
+    /// `oauth` mode: the OAuth client JSON downloaded from Google Cloud.
+    #[serde(default = "default_oauth_client_path")]
+    pub oauth_client_path: String,
+    /// `oauth` mode: where `risen-bot google-login` saves the sign-in.
+    #[serde(default = "default_oauth_token_path")]
+    pub oauth_token_path: String,
+    /// Folder that holds season sheets and screenshot folders: in a Shared Drive for
+    /// `service_account`, or any folder the signed-in account can edit for `oauth`.
     pub shared_folder_id: String,
     /// The blank template sheet made by `risen-bot setup-template`.
     #[serde(default)]
     pub template_spreadsheet_id: String,
+}
+
+fn default_service_account_key_path() -> String {
+    "secrets/service-account.json".into()
+}
+
+fn default_oauth_client_path() -> String {
+    "secrets/oauth-client.json".into()
+}
+
+fn default_oauth_token_path() -> String {
+    "secrets/oauth-token.json".into()
 }
 
 #[derive(Debug, Clone, Deserialize)]
