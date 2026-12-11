@@ -1,0 +1,35 @@
+---
+tags: [command, captain]
+---
+# /replacemember
+
+**Who:** team captain; admins with the `team` option. **Code:** `replacemember` / `replace_slot`
+in `discordBot/src/commands/captain.rs`.
+
+```text
+/replacemember player_role:Mid new_player:https://op.gg/lol/summoners/na/Chosen-SKT
+```
+
+| Option | Required | Meaning |
+|---|---|---|
+| `player_role` | yes | Top, Jungle, Mid, Bottom or Support |
+| `new_player` | yes | Riot ID or op.gg / multi-op.gg link ([[op.gg Parsing]]) |
+| `tournament` | no | if you captain teams in more than one tournament |
+| `team` | no | admins only: the tag of the team to act for |
+
+## Flow
+1. Parses the new player and finds your team ([[Bot Framework and Permissions]]).
+2. Refuses if the team is under the playoff [[Roster Lock]] (admins exempt).
+3. Duplicate check:
+   - already in that same role → refused;
+   - **on your own bench** → allowed: they move up and their sub slot is emptied;
+   - on any other team or slot → refused.
+4. Vets the new player ([[Autovetter]]). Denied → private reply, roster unchanged.
+5. Approved:
+   - the old player is **removed** and the new one written in the role, coloured **New Player**
+     (or Growth Clause);
+   - the team's "op gg" starters link is rewritten;
+   - growth-clause players get a [[GC Tracker Tab]] row;
+   - you get a reply and the log channel gets "GGS Mid: `old` replaced by `new`".
+
+See also [[subin command]].

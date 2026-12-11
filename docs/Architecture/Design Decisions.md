@@ -1,0 +1,55 @@
+---
+tags: [architecture]
+---
+# Design Decisions
+
+The choices that shape the project, with the reason for each. Most came from the organizer's
+answers when the project was planned.
+
+## The sheet is the source of truth
+No database. Staff edit sheets by hand, and a separate store would drift out of sync. Every
+command re-reads the cells it needs. The bot's own bookkeeping is kept inside the sheet as
+developer metadata ([[Season Discovery and Metadata]]), so copying or restoring a sheet keeps
+everything together.
+
+## One template, copied per season
+`/newseason` copies a blank template made from Fall 2026 Unstoppable by the
+[[Setup Template Command]]. All formatting, conditional colours, notes and the legend come along,
+and staff can change the look by editing the template, with no code changes.
+
+## Layout found by labels, not fixed cells
+The sheet code finds things by their labels ("Top", "Week 1", "Qualification", "Rostered Player"…)
+rather than hard-coded cell addresses. Small manual layout changes don't break the bot.
+See [[Season Sheet Layout]].
+
+## Shared Drive only
+Service accounts have no Drive storage of their own, so they can only create files in a Shared
+Drive. See [[Setup Guide]].
+
+## Captains identified by Discord ID
+The Manager column shows a display name, which can change. The manager's Discord user ID is kept
+in a hidden "Manager ID" column ([[Teams and Standings Tab]]), and captain commands match on that.
+Captain = manager.
+
+## Whole roster approved or none
+`/addteam` adds nothing unless every player passes the [[Autovetter]]. Admins get a private
+reply with the reason for each player.
+
+## Autovetter behind HTTP
+The autovetter runs in the [[Server Backend]], not inside the bot, so it can be developed,
+deployed and called by other tools separately (the backend's `/vet` endpoint).
+
+## Multiple tournaments at once
+Several tournaments (Unstoppable, Mythical, …) can run at the same time, one active season each.
+Commands take an optional `tournament` option, needed only when it's ambiguous.
+
+## Additions not in the original request
+- **[[seedplayoffs command]]**, so admins can settle unbreakable ties by reordering rows.
+- A `team` option on [[replacemember command]] and [[subin command]] so admins can act for a team.
+- Promoting a bench player with `/replacemember` frees their sub slot.
+- The Teams tab is **re-sorted by standings** after every report ([[Standings and Tiebreakers]]).
+- `/generatematches` deletes empty team rows left over from the template.
+- Swiss byes give no win or loss; Swiss week 1 pairs in registration order ([[Pairings]]).
+- Growth clause colour takes precedence over the New Player colour.
+- The GC Tracker tab is restructured into a simple table ([[GC Tracker Tab]]).
+- Tournament codes are placeholders until the Riot API is connected ([[Riot Tournament Codes]]).

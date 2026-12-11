@@ -1,0 +1,150 @@
+//! Bot configuration: `config.toml` (path in `RISEN_CONFIG`, default `config.toml`)
+//! plus secrets from environment variables (`DISCORD_TOKEN`, `VET_API_KEY`).
+
+use anyhow::{Context, Result};
+use chrono::{NaiveDate, NaiveTime};
+use serde::Deserialize;
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Config {
+    pub discord: DiscordConfig,
+    pub google: GoogleConfig,
+    pub backend: BackendConfig,
+    #[serde(default)]
+    pub league: LeagueConfig,
+    #[serde(default)]
+    pub schedule: ScheduleConfig,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct DiscordConfig {
+    /// The one Discord server the bot serves; slash commands are registered there.
+    pub guild_id: u64,
+    /// Members with this role can use admin commands.
+    pub admin_role_id: u64,
+    /// Every roster change and match report is posted here.
+    pub log_channel_id: u64,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct GoogleConfig {
+    /// Path to the service account's JSON key file.
+    pub service_account_key_path: String,
+    /// Shared Drive folder that holds season sheets and screenshot folders.
+    pub shared_folder_id: String,
+    /// The blank template sheet made by `risen-bot setup-template`.
+    #[serde(default)]
+    pub template_spreadsheet_id: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct BackendConfig {
+    /// Base URL of the server backend, e.g. `http://backend:8080`.
+    pub url: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default)]
+pub struct LeagueConfig {
+    /// op.gg region accepted, e.g. `na`.
+    pub region: String,
+    /// IANA time zone for match times, e.g. `America/New_York`.
+    pub timezone: String,
+    /// Match start time in `timezone`, `HH:MM`.
+    pub match_time: String,
+    /// Sheet title; `{season}`, `{year}` and `{tournament}` are filled in.
+    pub title_pattern: String,
+    /// During playoffs, rosters lock this many hours before a team's match.
+    pub roster_lock_hours: i64,
+    /// Games in a regular-season series (best of N).
+    pub regular_best_of: u32,
+    /// Games in a playoff series (best of N).
+    pub playoff_best_of: u32,
+}
+
+impl Default for LeagueConfig {
+    fn default() -> Self {
+        Self {
+            region: "na".into(),
+            timezone: "America/New_York".into(),
+            match_time: "20:00".into(),
+            title_pattern: "{season} {year} {tournament}".into(),
+            roster_lock_hours: 48,
+            regular_best_of: 3,
+            playoff_best_of: 5,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct ScheduleConfig {
+    /// Built-in holidays to ignore, by name (see `schedule::calendar::BUILTIN_HOLIDAYS`).
+    pub disabled_holidays: Vec<String>,
+    /// Extra dates with no matches, e.g. Worlds finals weekend.
+    pub blackouts: Vec<BlackoutConfig>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct BlackoutConfig {
+    pub name: String,
+    pub start: NaiveDate,
+    /// Inclusive; defaults to `start`.
+    pub end: Option<NaiveDate>,
+}
+
+impl Config {
+    pub fn load() -> Result<Self> {
+        let path = std::env::var("RISEN_CONFIG").unwrap_or_else(|_| "config.toml".into());
+        let text = std::fs::read_to_string(&path).with_context(|| format!("reading config file {path}"))?;
+        let cfg: Config = toml::from_str(&text).with_context(|| format!("parsing config file {path}"))?;
+        cfg.validate()?;
+        Ok(cfg)
+    }
+
+    fn validate(&self) -> Result<()> {
+        for name in &self.schedule.disabled_holidays {
+            let known = crate::schedule::calendar::BUILTIN_HOLIDAYS.iter().any(|h| h.eq_ignore_ascii_case(name));
+            anyhow::ensure!(
+                known,
+                "unknown holiday `{name}` in disabled_holidays; known: {}",
+                crate::schedule::calendar::BUILTIN_HOLIDAYS.join(", ")
+            );
+        }
+        self.timezone()?;
+        self.match_time()?;
+        anyhow::ensure!(
+            self.league.regular_best_of % 2 == 1 && self.league.playoff_best_of % 2 == 1,
+            "best_of values must be odd"
+        );
+        Ok(())
+    }
+
+    pub fn timezone(&self) -> Result<chrono_tz::Tz> {
+        self.league
+            .timezone
+            .parse()
+            .map_err(|_| anyhow::anyhow!("unknown timezone `{}`", self.league.timezone))
+    }
+
+    pub fn match_time(&self) -> Result<NaiveTime> {
+        NaiveTime::parse_from_str(&self.league.match_time, "%H:%M")
+            .with_context(|| format!("match_time `{}` must be HH:MM", self.league.match_time))
+    }
+
+    pub fn season_title(&self, season: &str, year: i32, tournament: &str) -> String {
+        self.league
+            .title_pattern
+            .replace("{season}", season)
+            .replace("{year}", &year.to_string())
+            .replace("{tournament}", tournament)
+    }
+}
+
+pub fn discord_token() -> Result<String> {
+    std::env::var("DISCORD_TOKEN").context("DISCORD_TOKEN environment variable is not set")
+}
+
+pub fn vet_api_key() -> Option<String> {
+    std::env::var("VET_API_KEY").ok().filter(|k| !k.is_empty())
+}

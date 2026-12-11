@@ -1,0 +1,30 @@
+[package]
+name = "risen-bot"
+description = "Discord bot that runs League of Legends seasons on Google Sheets"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "risen-bot"
+path = "src/main.rs"
+
+[dependencies]
+risen-shared.workspace = true
+anyhow.workspace = true
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+reqwest.workspace = true
+regex.workspace = true
+percent-encoding.workspace = true
+poise = "0.6"
+chrono = { version = "0.4", features = ["serde"] }
+chrono-tz = "0.10"
+toml = "0.8"
+jsonwebtoken = "9"
+rand = "0.8"

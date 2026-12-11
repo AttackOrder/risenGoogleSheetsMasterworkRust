@@ -1,0 +1,25 @@
+services:
+  backend:
+    build: .
+    image: risen-league:latest
+    command: ["risen-backend"]
+    environment:
+      VET_API_KEY: ${VET_API_KEY:?set VET_API_KEY in .env}
+      REGION: na
+    # Publish the port only if something outside Docker needs /vet (or, later, Riot's callback).
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+  bot:
+    image: risen-league:latest
+    command: ["risen-bot"]
+    depends_on:
+      - backend
+    environment:
+      DISCORD_TOKEN: ${DISCORD_TOKEN:?set DISCORD_TOKEN in .env}
+      VET_API_KEY: ${VET_API_KEY}
+    volumes:
+      - ./config.toml:/app/config.toml:ro
+      - ./secrets:/app/secrets:ro
+    restart: unless-stopped

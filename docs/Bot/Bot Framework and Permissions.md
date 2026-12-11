@@ -1,0 +1,49 @@
+---
+tags: [bot]
+---
+# Bot Framework and Permissions
+
+Code: `discordBot/src/commands/mod.rs`.
+
+## Startup (`run_bot`)
+1. Builds the shared `Data` (below).
+2. Creates a poise framework with all commands ([[Commands Overview]]).
+3. On ready, **registers the slash commands in the configured server** (`register_in_guild`),
+   so changes show up immediately instead of after Discord's global-command delay.
+4. Uses only non-privileged gateway intents.
+
+## Shared state: `Data`
+| Field | Meaning |
+|---|---|
+| `cfg` | [[Configuration]] |
+| `google` | [[Google API Client]] |
+| `vetter` | client for the backend's `/vet` ([[Autovetter]]) |
+| `codes` | the tournament code provider ([[Riot Tournament Codes]]) |
+| `calendar` | holidays and blackouts ([[Calendar and Holidays]]) |
+| `tz`, `match_time` | parsed from the config |
+| per-sheet locks | see below |
+
+### Per-sheet locks
+`Data::lock(spreadsheet_id)` hands out one async mutex per spreadsheet. Every command that
+writes to a sheet holds it while writing, so two commands never interleave edits on the same
+sheet. Slow steps (vetting, uploads) happen before taking the lock where possible, and the sheet
+is re-read after taking it.
+
+## Who may do what
+- **Admin**: has the role `admin_role_id` (`is_admin` / `require_admin`).
+- **Captain**: their Discord ID is in a team's hidden "Manager ID" cell
+  ([[Teams and Standings Tab]]).
+
+`resolve_team(tournament, team)` finds the team a captain command acts on:
+- with `team` given: admins only, that team in the resolved season;
+- otherwise: searches every active season (or the named tournament) for teams whose Manager ID
+  is the caller. None → error; more than one → asks for the `tournament` option.
+
+## Replies and logging
+- Every command defers with an **ephemeral** (private) reply first, because sheet work can take
+  longer than Discord's 3-second limit.
+- `reply` sends private messages, split under Discord's 2,000-character limit.
+- `log` posts to the log channel; failures there are logged but don't fail the command.
+- Errors are caught centrally (`on_error`) and shown privately as `❌ <reason>`.
+- `verdict_lines` formats autovetter results as one line per player: ✅/❌, slot, account,
+  alt count, growth clause marker, reason.

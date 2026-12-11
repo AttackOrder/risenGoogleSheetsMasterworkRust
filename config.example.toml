@@ -1,0 +1,44 @@
+# Copy to config.toml and fill in. Secrets (DISCORD_TOKEN, VET_API_KEY) go in
+# environment variables or a .env file, not here. See "docs/Setup Guide.md".
+
+[discord]
+# Right-click the server / role / channel with Developer Mode on → Copy ID.
+guild_id = 0
+admin_role_id = 0
+log_channel_id = 0
+
+[google]
+# Inside Docker this is the path where docker-compose mounts the key.
+service_account_key_path = "secrets/service-account.json"
+# Shared Drive folder for season sheets and screenshot folders (the id at the end of its URL).
+shared_folder_id = "11gT-zxBjDzfUR4G4acZIHZ7bRlNSqRwv"
+# Printed by `risen-bot setup-template <id>`. Leave empty until then.
+template_spreadsheet_id = ""
+
+[backend]
+# Where the bot reaches the server backend. In docker-compose: http://backend:8080
+url = "http://localhost:8080"
+
+[league]
+region = "na"
+timezone = "America/New_York"
+match_time = "20:00"
+title_pattern = "{season} {year} {tournament}"
+roster_lock_hours = 48
+regular_best_of = 3
+playoff_best_of = 5
+
+[schedule]
+# Built-in holidays: New Year, Easter, Memorial Day, Independence Day, Labor Day,
+# Halloween, Thanksgiving, Christmas. List any to ignore here.
+disabled_holidays = []
+
+# Extra dates with no matches (major events). `end` is optional and inclusive.
+# [[schedule.blackouts]]
+# name = "Worlds Final"
+# start = 2027-11-06
+#
+# [[schedule.blackouts]]
+# name = "MSI Finals weekend"
+# start = 2027-07-10
+# end = 2027-07-11
