@@ -22,13 +22,13 @@ optional `tournament` option, which is only needed when several tournaments are 
 
 | Command | Who | What it does |
 |---|---|---|
-| `/newseason season year tournament_name` | Admin | Copies the template into the Shared Drive folder as e.g. "Fall 2026 Unstoppable", shares it view-only by link, makes a screenshots folder |
+| `/newseason season year tournament_name` | Admin | Copies the template into the Shared Drive folder as e.g. "Fall 2026 Unstoppable", tries to share it view-only by link (warns if the Shared Drive forbids it), makes a screenshots folder |
 | `/addteam team_name short_tag manager top jungle mid bottom support [sub1–sub5] [group]` | Admin | Parses every player (Riot IDs, op.gg or multi-op.gg links, any op.gg language), vets them, adds the team only if all are approved. Denials are shown privately with the reason for each player |
 | `/replacemember player_role new_player [team]` | Captain | Vets the new player, then replaces that starter. A player already on the team's bench moves up |
 | `/subin sub_slot new_player [team]` | Captain | Vets the new player, then fills or overwrites that sub slot and says who was replaced |
 | `/reportmatch screenshot winning_team_tag losing_team_tag winning_team_record losing_team_record` | Either captain or admin | Uploads the screenshot to the season's folder, writes the score, updates W/L and standings, pairs the next Swiss round, seeds playoffs when the regular season ends, and advances bracket winners |
 | `/generatematches start_day start_month [format] [swiss_rounds] [playoff_teams] [overwrite]` | Admin | Round robin (per group) or Swiss, weekly from the start date, skipping holidays and blackout dates; blue side balanced; empty bracket slots drawn with dates |
-| `/generatecodes` | Admin | Codes for every match on the nearest match date: one per possible game (3 for Bo3, 5 for Bo5), written to TOURNAMENT CODES |
+| `/generatecodes` | Admin | Codes for every match on the next match date (today counts): one per possible game (3 for Bo3, 5 for Bo5), written to TOURNAMENT CODES |
 | `/seedplayoffs` | Admin | Re-seeds the bracket from the Teams tab's current row order, after an admin settles a tie by moving rows |
 
 `[team]` is for admins acting for a team. Captains are found by their Discord ID, which is
@@ -40,14 +40,15 @@ stored in a hidden "Manager ID" column.
   each time, so manual edits are respected. The bot's own bookkeeping (format, dates, bracket
   structure) is stored inside the sheet as developer metadata.
 - **Standings** count series wins, then head-to-head among tied teams, then game differential.
-  Ties that remain keep their order on the sheet, and the bot flags them in the log channel.
+  Ties that remain keep their order on the sheet; when the playoffs get seeded, the bot lists them
+  in the log channel so an admin can reorder the rows and run `/seedplayoffs`.
 - **Playoffs** are single elimination, best of five. Default size: ≤5 teams → top 4,
   6–9 → top 6 (top 2 get byes), 10–12 → top 8, 13+ → top 12 (top 4 get byes). With groups,
   group winners are seeded first, then runners-up, and so on.
 - **Roster lock**: during playoffs, `/replacemember` and `/subin` are refused from 48 hours
   before a team's match until that match is reported. Admins are exempt.
-- **Holidays skipped**: New Year, Easter, Memorial Day, Independence Day, Labor Day, Halloween,
-  Thanksgiving and Christmas weekends, plus any `[[schedule.blackouts]]` in the config. For
+- **Holidays skipped**: the days around New Year, Easter, Memorial Day, Independence Day, Labor Day,
+  Halloween, Thanksgiving and Christmas, plus any `[[schedule.blackouts]]` in the config. For
   Fall 2026 this gives exactly the dates on the Unstoppable and Mythical sheets.
 - **Swiss**: week 1 pairs the top half against the bottom half in registration order. Later
   rounds pair teams with similar records and avoid rematches. A bye gives no win or loss.
@@ -58,7 +59,7 @@ stored in a hidden "Manager ID" column.
 See the **[Setup Guide](docs/Setup%20Guide.md)** for Google Cloud, Shared Drive and Discord setup. In short:
 
 ```powershell
-copy config.example.toml config.toml   # fill in IDs
+copy config.example.toml config.toml   # fill in IDs; for Docker set [backend] url = "http://backend:8080"
 copy .env.example .env                  # DISCORD_TOKEN, VET_API_KEY
 # put the service account key at secrets\service-account.json
 docker compose build

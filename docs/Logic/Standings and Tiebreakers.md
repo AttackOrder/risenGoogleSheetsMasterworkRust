@@ -10,7 +10,8 @@ Code: `discordBot/src/schedule/standings.rs`; applied to the sheet by `refresh_s
 1. **Series wins** (more is better), then series losses (fewer is better).
 2. **Head-to-head** among the tied teams only: series wins against each other.
 3. **Game differential** over the whole season (games won − games lost).
-4. Still tied: the **current order on the sheet** is kept, and the tie is reported as unresolved.
+4. Still tied: the **current order on the sheet** is kept. When the playoffs get seeded, these
+   unresolved ties are listed in the log channel ([[reportmatch command]]).
 
 Point 4 is how "an admin decides": the admin drags the rows into the order they choose on the
 [[Teams and Standings Tab]]. Because the sort is stable, later re-sorts keep that order as long as
