@@ -14,6 +14,7 @@ Open this `docs` folder as a vault in Obsidian and start here.
 - [[Architecture Overview]]: how the pieces fit together
 - [[Commands Overview]]: every slash command and who can use it
 - [[Design Decisions]]: why things work the way they do
+- [[TODO]]: what is unfinished, stubbed or known to be limited
 
 ## Programs (crates)
 - [[Discord Bot]] (`discordBot/`, `risen-bot`)

@@ -14,6 +14,7 @@ a weekly schedule, a playoff bracket, tournament codes and a growth-clause track
 The bot sends every player to the backend's autovetter before touching a roster. The
 autovetter is a **stub that approves everyone** for now (`serverBackend/src/autovetter.rs`).
 Tournament codes are **placeholders** until the Riot API is connected (`discordBot/src/riot_codes.rs`).
+Everything still to do is listed in **[docs/TODO.md](docs/TODO.md)**.
 
 ## Commands
 
@@ -72,7 +73,7 @@ docker compose up -d
 
 `docs/` is an [Obsidian](https://obsidian.md) vault: open the folder as a vault and start at
 `Home.md`. It has one note per part of the project (crates, sheet tabs, scheduling logic,
-integrations, each command) plus the setup guide. The notes are plain Markdown, so they also read
+integrations, each command) plus the setup guide and a [TODO list](docs/TODO.md). The notes are plain Markdown, so they also read
 fine on GitHub, apart from the `[[wiki links]]`.
 
 ## Development
