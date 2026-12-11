@@ -12,7 +12,8 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 
 pub const TAB: &str = "Playoff Bracket";
-const BASE: Color = Color::rgb(0xd9, 0xea, 0xd3);
+/// Background of the round area outside match cells.
+pub const BASE: Color = Color::rgb(0xd9, 0xea, 0xd3);
 const MATCH: Color = Color::rgb(0xa4, 0xc2, 0xf4);
 const DATE_FORMAT: &str = "%B %-d";
 
@@ -46,8 +47,16 @@ impl BracketTab {
             })
             .count();
         let data_start = label_row + 3;
+        // The black frame under the bracket. A match cell can be black too (streamed matches
+        // are highlighted black), so the frame row must also be black under "Qualification"
+        // or across every round column.
+        let round_end = first_round_col + round_cols.max(1);
         let frame_row = (data_start..grid.props.row_count.max(grid.row_len()))
-            .find(|&r| grid.cell(r, first_round_col).is_black())
+            .find(|&r| {
+                grid.cell(r, first_round_col).is_black()
+                    && (grid.cell(r, qual_col).is_black()
+                        || (first_round_col..round_end).all(|c| grid.cell(r, c).is_black()))
+            })
             .unwrap_or(grid.props.row_count.max(data_start + 1));
         Ok(Self {
             sheet_id: grid.props.sheet_id,
@@ -165,11 +174,10 @@ mod tests {
             text("Finals (BO5)"),
             text(""),
         ];
-        rows[15] = vec![
-            text(""),
-            text(""),
-            CellView { bg: Some(Color::rgb(0, 0, 0)), ..Default::default() },
-        ];
+        let black = || CellView { bg: Some(Color::rgb(0, 0, 0)), ..Default::default() };
+        // A streamed match highlighted black must not be mistaken for the frame.
+        rows[5] = vec![text(""), text(""), CellView { text: "TF 3-2 RFO".into(), ..black() }];
+        rows[15] = vec![black(), black(), black(), black(), black(), black()];
         let grid = Grid { props: SheetProps { sheet_id: 3, title: TAB.into(), row_count: 16, col_count: 6 }, rows };
         let tab = BracketTab::parse(grid).unwrap();
         assert_eq!((tab.label_row, tab.qual_col, tab.first_round_col), (1, 1, 2));

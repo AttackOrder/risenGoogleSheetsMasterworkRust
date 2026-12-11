@@ -143,6 +143,19 @@ pub fn string_cell(s: &str) -> Value {
 }
 
 impl GoogleClient {
+    /// The ids of every tab in the spreadsheet.
+    pub async fn tab_ids(&self, spreadsheet_id: &str) -> Result<Vec<i64>> {
+        let v = self
+            .get(&format!("{SHEETS}/{spreadsheet_id}"), &[("fields", "sheets.properties.sheetId")])
+            .await?;
+        Ok(v["sheets"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|s| s["properties"]["sheetId"].as_i64())
+            .collect())
+    }
+
     /// Reads text, hyperlinks and background colours of `range` (A1, including the tab name).
     pub async fn sheet_grid(&self, spreadsheet_id: &str, tab: &str, cells: &str) -> Result<Grid> {
         let range = format!("'{}'!{cells}", tab.replace('\'', "''"));

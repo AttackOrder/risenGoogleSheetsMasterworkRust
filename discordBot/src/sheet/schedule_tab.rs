@@ -106,11 +106,13 @@ impl ScheduleTab {
         let stride = cols.get(1).map(|c| c.0 - first_col).unwrap_or(5);
         let match_start = label_row + 2;
         let match_rows = match_rows_hint.unwrap_or_else(|| {
-            // Notes start at the first long sentence under the first week.
+            // Match rows end at the first note sentence under the first week, or at a row
+            // that is black across the whole week block (the bottom frame). A streamed match
+            // is black only in its team cells, so it doesn't count.
             (match_start..grid.row_len())
                 .find(|&r| {
                     let t = grid.text(r, first_col);
-                    t.contains(' ') && t.len() > 12
+                    (t.contains(' ') && t.len() > 12) || (first_col..first_col + 4).all(|c| grid.cell(r, c).is_black())
                 })
                 .map(|r| r - match_start)
                 .unwrap_or_else(|| grid.row_len().saturating_sub(match_start))
@@ -282,7 +284,7 @@ impl ScheduleTab {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::google::sheets::{CellView, SheetProps};
+    use crate::google::sheets::{CellView, Color, SheetProps};
 
     fn row(cells: &[&str]) -> Vec<CellView> {
         cells.iter().map(|t| CellView { text: t.to_string(), ..Default::default() }).collect()
@@ -303,6 +305,17 @@ mod tests {
         };
         let tab = ScheduleTab::parse(&grid, None).unwrap();
         assert_eq!(tab.label_row, 1);
+        assert_eq!(tab.match_rows, 2);
+
+        // The template: no note text, a black frame row under the matches, and a streamed
+        // match whose team cells are black.
+        let black = |t: &str| CellView { text: t.into(), bg: Some(Color::rgb(0, 0, 0)), ..Default::default() };
+        let mut rows = grid.rows.clone();
+        rows[3][1] = black("RFO");
+        rows[3][4] = black("RWZ");
+        rows[5] = (0..6).map(|_| black("")).collect();
+        let template = Grid { rows, ..grid.clone() };
+        let tab = ScheduleTab::parse(&template, None).unwrap();
         assert_eq!(tab.first_col, 1);
         assert_eq!(tab.stride, 5);
         assert_eq!(tab.match_rows, 2);

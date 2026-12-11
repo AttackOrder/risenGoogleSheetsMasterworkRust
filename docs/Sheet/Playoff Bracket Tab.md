@@ -16,7 +16,9 @@ Row 5+                   match cells drawn as a bracket tree
 ```
 - The "Qualification" cell marks the header row; round columns start right of it.
 - The note cell (under "Qualification") explains qualification, byes and side selection.
-- The frame row is the first black cell under the first round column.
+- The frame row is the first row that is black in the first round column **and** under
+  "Qualification" (or across every round column). A streamed match highlighted black is
+  only one cell, so it isn't mistaken for the frame.
 
 ## Drawing the bracket (`write_layout`)
 Called by [[generatematches command]] for any bracket size:

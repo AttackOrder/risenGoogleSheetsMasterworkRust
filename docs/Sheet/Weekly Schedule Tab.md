@@ -25,7 +25,9 @@ the Mythical sheet). Where each group's rows start is stored in `group_rows`
 
 ## Parsing
 - The header row is the first row containing `Week N` cells; each such cell starts a block.
-- Match rows run from two rows below the header until the first note sentence, or exactly
+- Match rows run from two rows below the header until the first note sentence or a row that
+  is black across the whole week block (the bottom frame; a streamed match is black only in
+  its team cells, so it doesn't end them), or exactly
   `match_rows` rows if the bot recorded that number.
 - A match is a **pairing** when both team cells are filled, and **reported** when both scores are
   numbers. Its result is whoever has more games.
