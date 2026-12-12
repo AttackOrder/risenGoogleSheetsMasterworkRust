@@ -826,7 +826,7 @@ pub async fn setrankcap(
 
 /// Vet every purple (not yet vetted) name on the roster list. Failures turn red.
 // Passing names get the Rostered Player colour; failing ones turn red with the reason as a cell
-// note; names that couldn't be checked stay purple for the next /vet. Results are posted
+// note; names that couldn't be checked keep their colour for another /vet. Results are posted
 // to the log channel as each player finishes, since a full league can outlast Discord's
 // 15-minute reply window.
 #[poise::command(slash_command, guild_only, ephemeral)]
@@ -834,17 +834,21 @@ pub async fn vet(
     ctx: Context<'_>,
     #[description = "Tournament name (e.g. Unstoppable) or the sheet's full title"] tournament: String,
     #[description = "Only this team (tag); default every team"] team: Option<String>,
+    #[rename = "failed"]
+    #[description = "True: also vet red names (failed an earlier vet) again; default false"]
+    include_failed: Option<bool>,
 ) -> Result<(), Error> {
     ctx.defer_ephemeral().await?;
     require_admin(ctx).await?;
     let data = ctx.data();
+    let include_failed = include_failed == Some(true);
     let region = data.cfg.league.region.clone();
     let season = season::resolve(&data.google, &data.cfg, &tournament).await?;
     let (rules, cap_note) = super::vet_rules(data, &season, false).await?;
     let teams = TeamsTab::load(&data.google, &season.spreadsheet_id, &region).await?;
     let wanted = team.map(|t| t.trim().to_uppercase());
 
-    // Every team's purple names, by slot.
+    // Every team's purple names (and red ones, if asked), by slot.
     let queue: Vec<(TeamRow, Vec<(Slot, PlayerCell)>)> = teams
         .teams
         .iter()
@@ -852,19 +856,20 @@ pub async fn vet(
         .filter_map(|t| {
             let pending: Vec<_> = (0..PLAYER_SLOTS)
                 .map(Slot::from_index)
-                .filter(|s| t.players[s.index()].is_pending())
+                .filter(|s| t.players[s.index()].to_vet(include_failed))
                 .map(|s| (s, t.players[s.index()].clone()))
                 .collect();
             (!pending.is_empty()).then(|| (t.clone(), pending))
         })
         .collect();
     let scope = wanted.as_ref().map(|w| format!(" for team `{w}`")).unwrap_or_default();
+    let kind = if include_failed { "purple or red" } else { "purple" };
     if queue.is_empty() {
-        return reply(ctx, format!("No purple (unvetted) names on **{}**{scope}.", season.title)).await;
+        return reply(ctx, format!("No {kind} names to vet on **{}**{scope}.", season.title)).await;
     }
     let total: usize = queue.iter().map(|(_, p)| p.len()).sum();
     let mut start = format!(
-        "⏳ Vetting {total} purple name{} on {} team{} of **{}** (about 45 seconds per account). \
+        "⏳ Vetting {total} {kind} name{} on {} team{} of **{}** (about 45 seconds per account). \
          Each result goes to the log channel as it finishes.",
         if total == 1 { "" } else { "s" },
         queue.len(),
@@ -876,7 +881,7 @@ pub async fn vet(
     }
     reply(ctx, &start).await?;
     let cap_line = cap_note.as_ref().map(|n| format!("\n⚠️ {n}")).unwrap_or_default();
-    log(ctx, format!("🔎 Vetting {total} name(s) on {}{scope}, started by {}.{cap_line}", season.title, ctx.author().name))
+    log(ctx, format!("🔎 Vetting {total} {kind} name(s) on {}{scope}, started by {}.{cap_line}", season.title, ctx.author().name))
         .await;
 
     let (mut passed, mut failed, mut held, mut checked) = (0, 0, 0, 0);
@@ -929,7 +934,7 @@ pub async fn vet(
                 }
                 VetStatus::ManualReview => {
                     held += 1;
-                    ("🔍", None, " Stays purple.")
+                    ("🔍", None, if cell.is_failed() { " Stays red." } else { " Stays purple." })
                 }
             };
             if let Some((color, note)) = recolour {
@@ -946,7 +951,7 @@ pub async fn vet(
 
     let mut done = format!("✅ Vetting of **{}**{scope} done: {passed} passed, {failed} failed (now red)", season.title);
     if held > 0 {
-        done.push_str(&format!(", {held} still purple (couldn't be checked; run /vet again or check by hand)"));
+        done.push_str(&format!(", {held} left as they were (couldn't be checked; run /vet again or check by hand)"));
     }
     done.push('.');
     log(ctx, &done).await;

@@ -89,6 +89,11 @@ impl PlayerCell {
     pub fn is_failed(&self) -> bool {
         !self.text.is_empty() && self.bg.is_some_and(Color::is_red)
     }
+
+    /// Whether `/vet` checks this name: purple ones, and with its `failed` option red ones too.
+    pub fn to_vet(&self, failed: bool) -> bool {
+        self.is_pending() || (failed && self.is_failed())
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -672,6 +677,19 @@ mod tests {
         assert_eq!(tab.playoffs_begin, Some((8, 5)));
         let alt = RiotId::parse("sck#ALT").unwrap();
         assert_eq!(tab.who_has(&alt).map(|(t, s)| (t.tag.as_str(), s)), Some(("GGS", Slot::Top)));
+    }
+
+    #[test]
+    fn vet_picks_red_names_only_when_asked() {
+        let colors = TeamsTab::parse(&grid(), "na").unwrap().legend;
+        let name = |text: &str, bg: Color| PlayerCell { text: text.into(), accounts: vec![], bg: Some(bg) };
+        let purple = name("P#NA1", colors.pending);
+        let red = name("R#NA1", colors.failed);
+        let passed = name("Y#NA1", colors.rostered);
+        assert!(purple.to_vet(false) && purple.to_vet(true));
+        assert!(!red.to_vet(false) && red.to_vet(true));
+        assert!(!passed.to_vet(true));
+        assert!(!name("", colors.failed).to_vet(true), "empty cells are never vetted");
     }
 
     #[test]

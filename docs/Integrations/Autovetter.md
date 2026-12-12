@@ -101,7 +101,7 @@ page reading and the browser are in `scrape_account.py`, which `uc_scraper.rs` r
 ## Where it's called
 | Command | Vets | Denied | Manual review |
 |---|---|---|---|
-| [[vet command]] (after [[addteam command]]) | every purple name, one player per request | name turns red, reason in its cell note | stays purple; listed in the log channel |
+| [[vet command]] (after [[addteam command]]) | every purple name (red ones too with `failed:True`), one player per request | name turns red, reason in its cell note | keeps its colour; listed in the log channel |
 | [[replacemember command]] | the new player | roster unchanged; private reply | roster unchanged; log channel told |
 | [[subin command]] | the new player | roster unchanged; private reply | roster unchanged; log channel told |
 | `/checkgrowth` | rostered players (rank only; purple and red names skipped) | n/a | listed in the log channel |
