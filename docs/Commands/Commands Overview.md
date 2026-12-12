@@ -24,12 +24,11 @@ How permissions work: [[Bot Framework and Permissions]].
 | `/reportmatch` | Either team's captain, or admin | [[reportmatch command]] |
 
 ## The `tournament` option
-Every command that works on a season has a `tournament` option. Type either the tournament name
+Every command that works on a season takes a **required** `tournament` option, always the first
+one, so nothing is ever done to the wrong season. Type either the tournament name
 (`Unstoppable`) or the sheet's full title (`Fall 2026 Unstoppable`); case and extra spaces don't
-matter.
-It's **required** on `/addteam`, `/addteammulti`, `/changecaptain`, `/vet`, `/replacemember` and
-`/subin`, so teams are never changed or vetted in the wrong season. Elsewhere it's optional: leave it out
-when only one tournament is running. See [[Season Discovery and Metadata]].
+matter. It must match an active season even when only one is running. (`/newseason` takes
+`tournament_name` instead, since it creates the season.) See [[Season Discovery and Metadata]].
 
 ## A season, start to finish
 1. [[newseason command]]

@@ -51,7 +51,8 @@ deployed and called by other tools separately (the backend's `/vet` endpoint).
 
 ## Multiple tournaments at once
 Several tournaments (Unstoppable, Mythical, …) can run at the same time, one active season each.
-Commands take an optional `tournament` option, needed only when it's ambiguous.
+Every command that acts on a season takes a required `tournament` option, so an admin or captain
+always says which one they mean, even when only one is running.
 
 ## Additions not in the original request
 - **[[seedplayoffs command]]**, so admins can settle unbreakable ties by reordering rows.

@@ -6,12 +6,12 @@ tags: [command, admin]
 **Who:** admin. **Code:** `seedplayoffs` in `discordBot/src/commands/admin.rs`.
 
 ```text
-/seedplayoffs
+/seedplayoffs tournament:Unstoppable
 ```
 
 | Option | Required | Meaning |
 |---|---|---|
-| `tournament` | no | see [[Commands Overview]] |
+| `tournament` | yes, first | tournament name (`Unstoppable`) or the sheet's full title ([[Commands Overview]]) |
 
 Re-seeds the playoff bracket from the **current row order** of each group on the
 [[Teams and Standings Tab]].

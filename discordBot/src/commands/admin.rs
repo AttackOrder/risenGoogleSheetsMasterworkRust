@@ -251,7 +251,7 @@ async fn add_team(
     }
 
     let mut errors = Vec::new();
-    let season = season::resolve(&data.google, &data.cfg, Some(&tournament)).await?;
+    let season = season::resolve(&data.google, &data.cfg, &tournament).await?;
     let teams = TeamsTab::load(&data.google, &season.spreadsheet_id, &region).await?;
     if let Some(t) = teams.find_tag(&tag) {
         bail!("tag `{tag}` is already used by {}", t.name);
@@ -325,7 +325,7 @@ pub async fn changecaptain(
     }
     let data = ctx.data();
     let region = data.cfg.league.region.clone();
-    let season = season::resolve(&data.google, &data.cfg, Some(&tournament)).await?;
+    let season = season::resolve(&data.google, &data.cfg, &tournament).await?;
     let tag = team_tag.trim().to_uppercase();
     let (team, others) = {
         let _guard = data.lock(&season.spreadsheet_id).await;
@@ -370,6 +370,7 @@ pub async fn changecaptain(
 #[allow(clippy::too_many_arguments)]
 pub async fn generatematches(
     ctx: Context<'_>,
+    #[description = "Tournament name (e.g. Unstoppable) or the sheet's full title"] tournament: String,
     #[description = "Day of the first match (1–31)"]
     #[min = 1]
     #[max = 31]
@@ -392,13 +393,12 @@ pub async fn generatematches(
     #[max = 64]
     playoff_teams: Option<u32>,
     #[description = "Replace a schedule that already has results"] overwrite: Option<bool>,
-    #[description = "Tournament (needed when several are running)"] tournament: Option<String>,
 ) -> Result<(), Error> {
     ctx.defer_ephemeral().await?;
     require_admin(ctx).await?;
     let data = ctx.data();
     let region = &data.cfg.league.region;
-    let mut season = season::resolve(&data.google, &data.cfg, tournament.as_deref()).await?;
+    let mut season = season::resolve(&data.google, &data.cfg, &tournament).await?;
     let _guard = data.lock(&season.spreadsheet_id).await;
     let id = season.spreadsheet_id.clone();
 
@@ -567,12 +567,12 @@ fn join_and(items: &[String]) -> String {
 #[poise::command(slash_command, guild_only, ephemeral)]
 pub async fn generatecodes(
     ctx: Context<'_>,
-    #[description = "Tournament (needed when several are running)"] tournament: Option<String>,
+    #[description = "Tournament name (e.g. Unstoppable) or the sheet's full title"] tournament: String,
 ) -> Result<(), Error> {
     ctx.defer_ephemeral().await?;
     require_admin(ctx).await?;
     let data = ctx.data();
-    let season = season::resolve(&data.google, &data.cfg, tournament.as_deref()).await?;
+    let season = season::resolve(&data.google, &data.cfg, &tournament).await?;
     let id = &season.spreadsheet_id;
     let today = data.today();
 
@@ -661,12 +661,12 @@ pub async fn generatecodes(
 #[poise::command(slash_command, guild_only, ephemeral)]
 pub async fn seedplayoffs(
     ctx: Context<'_>,
-    #[description = "Tournament (needed when several are running)"] tournament: Option<String>,
+    #[description = "Tournament name (e.g. Unstoppable) or the sheet's full title"] tournament: String,
 ) -> Result<(), Error> {
     ctx.defer_ephemeral().await?;
     require_admin(ctx).await?;
     let data = ctx.data();
-    let mut season = season::resolve(&data.google, &data.cfg, tournament.as_deref()).await?;
+    let mut season = season::resolve(&data.google, &data.cfg, &tournament).await?;
     let _guard = data.lock(&season.spreadsheet_id).await;
     let playoff = season.meta.playoff.as_ref().context("there is no playoff bracket yet; run /generatematches")?;
     let bracket = BracketTab::load(&data.google, &season.spreadsheet_id).await?;
@@ -684,14 +684,14 @@ pub async fn seedplayoffs(
 #[poise::command(slash_command, guild_only, ephemeral)]
 pub async fn checkgrowth(
     ctx: Context<'_>,
+    #[description = "Tournament name (e.g. Unstoppable) or the sheet's full title"] tournament: String,
     #[description = "Only this team (tag); default every team"] team: Option<String>,
-    #[description = "Tournament (needed when several are running)"] tournament: Option<String>,
 ) -> Result<(), Error> {
     ctx.defer_ephemeral().await?;
     require_admin(ctx).await?;
     let data = ctx.data();
     let region = data.cfg.league.region.clone();
-    let season = season::resolve(&data.google, &data.cfg, tournament.as_deref()).await?;
+    let season = season::resolve(&data.google, &data.cfg, &tournament).await?;
     let (rules, cap_note) = super::vet_rules(data, &season, true).await?;
     if let Some(note) = cap_note {
         bail!("can't check the growth clause: {note}");
@@ -794,14 +794,14 @@ fn parse_cap(text: &str) -> anyhow::Result<CapSetting> {
 #[poise::command(slash_command, guild_only, ephemeral)]
 pub async fn setrankcap(
     ctx: Context<'_>,
+    #[description = "Tournament name (e.g. Unstoppable) or the sheet's full title"] tournament: String,
     #[description = "Emerald 1, Master 399 LP, GM cutoff (uses gm_cutoff_lp) or none"] cap: String,
-    #[description = "Tournament (needed when several are running)"] tournament: Option<String>,
 ) -> Result<(), Error> {
     ctx.defer_ephemeral().await?;
     require_admin(ctx).await?;
     let data = ctx.data();
     let cap = parse_cap(cap.trim())?;
-    let season = season::resolve(&data.google, &data.cfg, tournament.as_deref()).await?;
+    let season = season::resolve(&data.google, &data.cfg, &tournament).await?;
     let previous = {
         let _guard = data.lock(&season.spreadsheet_id).await;
         sheet_settings::write_rank_cap(&data.google, &season.spreadsheet_id, Some(cap)).await?
@@ -835,7 +835,7 @@ pub async fn vet(
     require_admin(ctx).await?;
     let data = ctx.data();
     let region = data.cfg.league.region.clone();
-    let season = season::resolve(&data.google, &data.cfg, Some(&tournament)).await?;
+    let season = season::resolve(&data.google, &data.cfg, &tournament).await?;
     let (rules, cap_note) = super::vet_rules(data, &season, false).await?;
     let teams = TeamsTab::load(&data.google, &season.spreadsheet_id, &region).await?;
     let wanted = team.map(|t| t.trim().to_uppercase());

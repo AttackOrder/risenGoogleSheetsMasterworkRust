@@ -226,17 +226,19 @@ that stays up:
 
 ## 8. First season
 1. `/newseason season:Fall year:2026 tournament_name:Unstoppable` ([[newseason command]])
-   Tournaments without a default in `[vetting.rank_caps]` need `rank_cap:` (or `/setrankcap`
+   Tournaments without a default in `[vetting.rank_caps]` need `rank_cap:` (or `/setrankcap tournament:… cap:…`
    later; `none` for no cap) before anyone can be vetted.
 2. `/addteam tournament:Unstoppable …` for each team; `group:B` for a second division
    ([[addteam command]]), then
    `/vet tournament:Unstoppable` to vet the purple names ([[vet command]])
-3. `/generatematches start_day:12 start_month:9` (add `format:Swiss` for Swiss)
+3. `/generatematches tournament:Unstoppable start_day:12 start_month:9` (add `format:Swiss` for
+   Swiss)
    ([[generatematches command]])
-4. Each week: `/generatecodes` ([[generatecodes command]]); captains `/reportmatch` after playing
+4. Each week: `/generatecodes tournament:Unstoppable` ([[generatecodes command]]); captains
+   `/reportmatch tournament:Unstoppable …` after playing
    ([[reportmatch command]])
 5. The bracket fills itself after the last regular-season result. If the log reports an
-   unbreakable tie, reorder those rows on the Teams tab and run `/seedplayoffs`
+   unbreakable tie, reorder those rows on the Teams tab and run `/seedplayoffs tournament:Unstoppable`
    ([[seedplayoffs command]]).
 
 Try it on a throwaway season first (e.g. `tournament_name:Test rank_cap:none`) to see every step

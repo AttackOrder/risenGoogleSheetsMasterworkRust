@@ -302,7 +302,7 @@ pub struct TeamContext {
 }
 
 /// Finds the team the user captains (or, for admins passing `team_tag`, that team).
-pub async fn resolve_team(ctx: Context<'_>, tournament: Option<&str>, team_tag: Option<&str>) -> Result<TeamContext> {
+pub async fn resolve_team(ctx: Context<'_>, tournament: &str, team_tag: Option<&str>) -> Result<TeamContext> {
     let data = ctx.data();
     let admin = is_admin(ctx).await;
     let region = &data.cfg.league.region;
@@ -321,15 +321,10 @@ pub async fn resolve_team(ctx: Context<'_>, tournament: Option<&str>, team_tag: 
 
     let user = ctx.author().id.get();
     let files = season::active_season_files(&data.google, &data.cfg).await?;
-    let files: Vec<_> = match tournament {
-        Some(t) => {
-            files
-                .into_iter()
-                .filter(|f| season::matches_tournament(f, t))
-                .collect()
-        }
-        None => files,
-    };
+    let files: Vec<_> = files.into_iter().filter(|f| season::matches_tournament(f, tournament)).collect();
+    if files.is_empty() {
+        bail!("no active season for tournament `{tournament}`");
+    }
     let mut seasons = Vec::new();
     for f in files {
         let teams = TeamsTab::load(&data.google, &f.id, region).await?;
@@ -350,7 +345,7 @@ pub fn captain_team(seasons: Vec<(DriveFile, TeamsTab)>, user: u64) -> Result<(D
         }
     }
     match found.len() {
-        0 => bail!("you are not the captain of a team in any active season"),
+        0 => bail!("you are not the captain of a team in that tournament's active season"),
         1 => Ok(found.remove(0)),
         _ => {
             let list: Vec<String> = found.iter().map(|(f, _, t)| format!("{} ({})", t.tag, f.name)).collect();

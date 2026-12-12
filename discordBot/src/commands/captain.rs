@@ -85,7 +85,7 @@ async fn replace_slot(
     }
     let region = data.cfg.league.region.clone();
     let accounts = opgg::parse_player_input(input, &region)?;
-    let tc = resolve_team(ctx, Some(tournament), team_tag).await?;
+    let tc = resolve_team(ctx, tournament, team_tag).await?;
     let (season, team) = (&tc.season, &tc.team);
 
     if !tc.as_admin {
@@ -194,6 +194,7 @@ fn roster_conflicts(teams: &TeamsTab, team_tag: &str, slot: Slot, accounts: &[Ri
 #[allow(clippy::too_many_arguments)]
 pub async fn reportmatch(
     ctx: Context<'_>,
+    #[description = "Tournament name (e.g. Unstoppable) or the sheet's full title"] tournament: String,
     #[description = "Week number (1, 2…), round of 12/16, quarterfinals, semifinals, finals, or tiebreaker1–3"]
     week: String,
     #[description = "Screenshot of the final game's result"] screenshot: serenity::Attachment,
@@ -207,7 +208,6 @@ pub async fn reportmatch(
     #[min = 0]
     #[max = 9]
     losing_team_record: u32,
-    #[description = "Tournament (needed when several are running)"] tournament: Option<String>,
 ) -> Result<(), Error> {
     ctx.defer_ephemeral().await?;
     let data = ctx.data();
@@ -228,7 +228,7 @@ pub async fn reportmatch(
         bail!("Result not recorded: the screenshot must be an image (PNG, JPG…).");
     }
 
-    let mut season = season::resolve(&data.google, &data.cfg, tournament.as_deref()).await?;
+    let mut season = season::resolve(&data.google, &data.cfg, &tournament).await?;
     let id = season.spreadsheet_id.clone();
     let teams = TeamsTab::load(&data.google, &id, &data.cfg.league.region).await?;
     let w_team = teams.find_tag(&winner).with_context(|| format!("no team with tag `{winner}`"))?.clone();

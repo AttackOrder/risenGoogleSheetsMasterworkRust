@@ -6,12 +6,12 @@ tags: [command, admin]
 **Who:** admin. **Code:** `generatecodes` in `discordBot/src/commands/admin.rs`.
 
 ```text
-/generatecodes
+/generatecodes tournament:Unstoppable
 ```
 
 | Option | Required | Meaning |
 |---|---|---|
-| `tournament` | no | see [[Commands Overview]] |
+| `tournament` | yes, first | tournament name (`Unstoppable`) or the sheet's full title ([[Commands Overview]]) |
 
 ## Flow
 1. Picks the **nearest match date from today on** (today counts, in the league's time zone),

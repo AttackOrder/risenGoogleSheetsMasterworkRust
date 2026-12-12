@@ -7,20 +7,20 @@ tags: [command, admin]
 schedule is worked out by `plan_season` in `discordBot/src/schedule/plan.rs`.
 
 ```text
-/generatematches start_day:12 start_month:9
-/generatematches start_day:5 start_month:1 start_year:2027
-/generatematches start_day:15 start_month:10 format:Swiss swiss_rounds:4 playoff_teams:8
+/generatematches tournament:Unstoppable start_day:12 start_month:9
+/generatematches tournament:Unstoppable start_day:5 start_month:1 start_year:2027
+/generatematches tournament:Unstoppable start_day:15 start_month:10 format:Swiss swiss_rounds:4 playoff_teams:8
 ```
 
 | Option | Required | Meaning |
 |---|---|---|
+| `tournament` | yes, first | tournament name (`Unstoppable`) or the sheet's full title ([[Commands Overview]]) |
 | `start_day`, `start_month` | yes | first match date |
 | `start_year` | no | year of the first match; default: whichever year puts that date nearest to today (a December start in December is this year, a January start in December is next year) |
 | `format` | no | Round robin (default) or Swiss ([[Pairings]]) |
 | `swiss_rounds` | no | Swiss only; default ceil(log₂(teams)), counting the largest group's teams |
 | `playoff_teams` | no | override the default playoff size ([[Playoffs and Seeding]]) |
 | `overwrite` | no | `True` to replace a schedule that already has results |
-| `tournament` | no | see [[Commands Overview]] |
 
 Matches are on the **weekday of the start date** (e.g. Saturdays for Sept 12, 2026), at
 `match_time` ([[Configuration]]).

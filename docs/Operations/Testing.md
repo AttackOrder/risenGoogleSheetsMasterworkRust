@@ -50,7 +50,7 @@ sheet edits themselves (inserting rows/columns, copying formatting, drawing the 
 these on a **test season** before a real one:
 1. `/newseason … tournament_name:Test rank_cap:none` (a tournament with no config default needs
    a cap before vetting works)
-2. add 6–8 teams with fake Riot IDs, then `/vet` them (run the backend with `VETTER=stub` so
+2. add 6–8 teams with fake Riot IDs, then `/vet` them (every command takes `tournament:Test`) (run the backend with `VETTER=stub` so
    they're approved); `/replacemember` and `/subin` also take `override: True`
 3. `/generatematches`, `/generatecodes`
 4. report every match, including a correction by an admin

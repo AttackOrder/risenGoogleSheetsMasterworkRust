@@ -434,27 +434,27 @@ fn the_tournament_option_picks_the_right_season() {
         season_file("u", "Unstoppable", "Winter 2027 Unstoppable"),
         season_file("r", "Rampage", "Fall 2026 Rampage"),
     ];
-    let pick = |t: Option<&str>| season::pick(&files, t).map(|f| f.id.clone()).map_err(|e| e.to_string());
-    assert_eq!(pick(Some("Mythical")), Ok("m".into()));
-    assert_eq!(pick(Some(" unstoppable ")), Ok("u".into()));
-    assert_eq!(pick(Some("fall 2026 rampage")), Ok("r".into()));
-    let none = pick(None).unwrap_err();
-    assert!(none.starts_with("more than one tournament is running"), "{none}");
-    assert!(none.contains("Winter 2027 Mythical (tournament: `mythical`)"), "{none}");
-    let unknown = pick(Some("Divine")).unwrap_err();
+    let pick = |t: &str| season::pick(&files, t).map(|f| f.id.clone()).map_err(|e| e.to_string());
+    assert_eq!(pick("Mythical"), Ok("m".into()));
+    assert_eq!(pick(" unstoppable "), Ok("u".into()));
+    assert_eq!(pick("fall 2026 rampage"), Ok("r".into()));
+    // An unknown tournament lists what is running.
+    let unknown = pick("Divine").unwrap_err();
     assert!(unknown.starts_with("no active season for tournament `Divine`"), "{unknown}");
+    assert!(unknown.contains("Winter 2027 Mythical (tournament: `mythical`)"), "{unknown}");
 
-    // One season running: the option can be left out.
-    assert_eq!(season::pick(&files[1..2], None).unwrap().id, "u");
-    assert!(season::pick(&[], None).unwrap_err().to_string().contains("no active season"));
+    // Even with one season running, the tournament has to match it.
+    assert_eq!(season::pick(&files[1..2], "Unstoppable").unwrap().id, "u");
+    assert!(season::pick(&files[1..2], "Mythical").is_err());
+    assert!(season::pick(&[], "Unstoppable").unwrap_err().to_string().contains("no active season"));
 
     // A failed /newseason can leave two seasons of one tournament active: the newer one wins.
     let two = vec![
         season_file("new", "Unstoppable", "Spring 2027 Unstoppable"),
         season_file("old", "Unstoppable", "Winter 2027 Unstoppable"),
     ];
-    assert_eq!(season::pick(&two, Some("Unstoppable")).unwrap().id, "new");
-    assert_eq!(season::pick(&two, Some("Winter 2027 Unstoppable")).unwrap().id, "old");
+    assert_eq!(season::pick(&two, "Unstoppable").unwrap().id, "new");
+    assert_eq!(season::pick(&two, "Winter 2027 Unstoppable").unwrap().id, "old");
 }
 
 #[test]
@@ -512,7 +512,7 @@ fn captains_are_found_in_their_own_season() {
     assert_eq!((file.id.as_str(), team.tag.as_str(), team.group.as_str()), ("a", "A-13", "A"));
 
     let nobody = captain_team(seasons, 999).unwrap_err().to_string();
-    assert_eq!(nobody, "you are not the captain of a team in any active season");
+    assert_eq!(nobody, "you are not the captain of a team in that tournament's active season");
 }
 
 #[tokio::test]

@@ -7,17 +7,17 @@ tags: [command, captain]
 `discordBot/src/commands/captain.rs`.
 
 ```text
-/reportmatch week:3 screenshot:<image> winning_team_tag:GGS losing_team_tag:TF
+/reportmatch tournament:Unstoppable week:3 screenshot:<image> winning_team_tag:GGS losing_team_tag:TF
              winning_team_record:2 losing_team_record:1
 ```
 
 | Option | Required | Meaning |
 |---|---|---|
-| `week` | yes, first | `1`, `2`… (or `week 3`), `quarterfinals`, `semifinals`, `finals`, `round of N` (the bracket's own name, e.g. `round of 12`, or its size, `round of 16`), or `tiebreaker1`–`tiebreaker3`. Also accepted: `qf`, `semis`, `final`, `tiebreaker 2`, `tb2`; any case |
+| `tournament` | yes, first | tournament name (`Unstoppable`) or the sheet's full title ([[Commands Overview]]) |
+| `week` | yes | `1`, `2`… (or `week 3`), `quarterfinals`, `semifinals`, `finals`, `round of N` (the bracket's own name, e.g. `round of 12`, or its size, `round of 16`), or `tiebreaker1`–`tiebreaker3`. Also accepted: `qf`, `semis`, `final`, `tiebreaker 2`, `tb2`; any case |
 | `screenshot` | yes | an image of the result |
 | `winning_team_tag` / `losing_team_tag` | yes | team tags |
 | `winning_team_record` / `losing_team_record` | yes | **games won in the series**, e.g. 2 and 1 |
-| `tournament` | no | see [[Commands Overview]] |
 
 ## Flow
 ```mermaid

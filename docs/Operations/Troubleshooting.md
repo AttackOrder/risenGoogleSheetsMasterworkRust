@@ -9,7 +9,7 @@ tags: [operations]
 | `DISCORD_TOKEN environment variable is not set` | `.env` missing or not loaded | fill `.env`; with plain `cargo run`, set it in the terminal |
 | Slash commands don't appear | wrong `guild_id`, or bot added without `applications.commands` | check the id; re-invite with both scopes ([[Setup Guide]]) |
 | `this command is for admins only` | caller lacks `admin_role_id` | give the role, or check the id |
-| `you are not the captain of a team in any active season` | the Manager ID on the team's row isn't the caller, or the `tournament` is wrong | an admin runs [[changecaptain command]] |
+| `you are not the captain of a team in that tournament's active season` | the Manager ID on the team's row isn't the caller, or the `tournament` is wrong | an admin runs [[changecaptain command]] |
 | `Google API error (403) … Service Accounts do not have storage quota` | `auth = "service_account"` (or `auth` left out) with a folder outside a Shared Drive | switch to `auth = "oauth"` (the recommended setup, [[Setup Guide]] steps 1–5), or use a Shared Drive folder |
 | `reading OAuth token … run risen-bot google-login first` | `auth = "oauth"` but no sign-in saved | run `google-login` ([[Setup Guide]]) |
 | `refreshing the OAuth sign-in failed … invalid_grant` | sign-in expired (app left in "Testing" status: 7 days) or revoked | publish the OAuth app, then run `google-login` again |
@@ -24,7 +24,6 @@ tags: [operations]
 | `the autovetter returned 401` | different `VET_API_KEY` in bot and backend | use the same key in both |
 | `the Teams tab has no header row` / `no Week 1 cell` / `no Qualification header` | tab renamed or labels changed | restore names/labels ([[Season Sheet Layout]]) |
 | `there is no active season` | no `/newseason` yet, or sheet created by hand | sheets must be made with [[newseason command]] |
-| `more than one tournament is running` | several active seasons | add the `tournament` option |
 | `no active season for tournament …` | the name doesn't match an active season | type the tournament name or full title shown after "Active:" in the message |
 | `the schedule already has results` | regenerating mid-season | add `overwrite: True` ([[generatematches command]]) |
 | Rosters refused during playoffs | [[Roster Lock]] | report the match, or have an admin make the change |
