@@ -21,20 +21,22 @@ Everything still to do is listed in **[docs/TODO.md](docs/TODO.md)**.
 
 ## Commands
 
-Admin commands need the role set in `config.toml`. Any command that acts on a season takes an
-optional `tournament` option (the tournament name, e.g. `Unstoppable`, or the full season title),
-which is only needed when several tournaments are running.
+Admin commands need the role set in `config.toml`. Any command that acts on a season takes a
+`tournament` option (the tournament name, e.g. `Unstoppable`, or the full season title). It's
+required on `/addteam`, `/addteammulti`, `/changecaptain`, `/vet`, `/replacemember` and `/subin`;
+elsewhere it's only needed when several tournaments are running.
 
 | Command | Who | What it does |
 |---|---|---|
 | `/newseason season year tournament_name [rank_cap]` | Admin | Copies the template into the seasons folder as e.g. "Fall 2026 Unstoppable", tries to share it view-only by link (warns if the Drive forbids it), makes a screenshots folder, and writes the rank cap (default from `[vetting.rank_caps]`; with neither, vetting is refused until `/setrankcap`) to a hidden Bot Settings tab that vetting reads |
 | `/setrankcap cap` | Admin | Changes the season's rank cap (`Emerald 1`, `Master 399 LP`, `GM cutoff`, `none`) |
 | `/checkgrowth [team]` | Admin | Re-checks rostered players' ranks; anyone now above the cap is marked growth clause |
-| `/addteam team_name short_tag manager top jungle mid bottom support [sub1–sub5] [group]` | Admin | Parses every player (Riot IDs, op.gg or multi-op.gg links, any op.gg language) and adds the team; its players are purple until vetted |
-| `/addteammulti team_name short_tag manager roster [group]` | Admin | Same as `/addteam` from one multi op.gg link: its accounts fill Top, Jungle, Mid, Bottom, Support, then Sub 1–5, in order |
+| `/addteam tournament team_name short_tag manager top jungle mid bottom support [sub1–sub5] [group]` | Admin | Parses every player (Riot IDs, op.gg or multi-op.gg links, any op.gg language) and adds the team; its players are purple until vetted |
+| `/addteammulti tournament team_name short_tag manager roster [group]` | Admin | Same as `/addteam` from one multi op.gg link: its accounts fill Top, Jungle, Mid, Bottom, Support, then Sub 1–5, in order |
+| `/changecaptain tournament team_tag captain` | Admin | Makes the @-mentioned member the team's captain: writes their name and Discord ID on the Teams tab, so captain commands follow at once |
 | `/vet tournament [team]` | Admin | Vets every purple name on the roster list: passing names get the normal colour, failing ones turn red (reason in the cell note), names op.gg couldn't check stay purple |
-| `/replacemember player_role new_player [team] [override]` | Captain | Vets the new player, then replaces that starter. A player already on the team's bench moves up |
-| `/subin sub_slot new_player [team] [override]` | Captain | Vets the new player, then fills or overwrites that sub slot and says who was replaced |
+| `/replacemember tournament player_role new_player [team] [override]` | Captain | Vets the new player, then replaces that starter. A player already on the team's bench moves up |
+| `/subin tournament sub_slot new_player [team] [override]` | Captain | Vets the new player, then fills or overwrites that sub slot and says who was replaced |
 | `/reportmatch week screenshot winning_team_tag losing_team_tag winning_team_record losing_team_record` | Either captain or admin | `week` is a week number, a playoff round (`round of 12`, `quarterfinals`, `semifinals`, `finals`) or `tiebreaker1`–`3`. Uploads the screenshot to the season's folder, writes the score (tiebreakers go to the Tiebreakers tab), updates W/L and standings, pairs the next Swiss round, seeds playoffs when the regular season ends, and advances bracket winners |
 | `/generatematches start_day start_month [start_year] [format] [swiss_rounds] [playoff_teams] [overwrite]` | Admin | Round robin (per group) or Swiss, weekly from the start date, skipping holidays and blackout dates; blue side balanced; empty bracket slots drawn with dates |
 | `/generatecodes` | Admin | Codes for every match on the next match date (today counts): one per possible game (3 for Bo3, 5 for Bo5), written to TOURNAMENT CODES |

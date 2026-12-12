@@ -81,6 +81,7 @@ pub async fn run_bot(cfg: Config, google: GoogleClient) -> Result<()> {
                 admin::newseason(),
                 admin::addteam(),
                 admin::addteammulti(),
+                admin::changecaptain(),
                 admin::generatematches(),
                 admin::generatecodes(),
                 admin::seedplayoffs(),
@@ -353,7 +354,11 @@ pub fn captain_team(seasons: Vec<(DriveFile, TeamsTab)>, user: u64) -> Result<(D
         1 => Ok(found.remove(0)),
         _ => {
             let list: Vec<String> = found.iter().map(|(f, _, t)| format!("{} ({})", t.tag, f.name)).collect();
-            bail!("you captain more than one team: {}. Add the `tournament` option to pick one.", list.join(", "))
+            bail!(
+                "you captain more than one team in this tournament: {}. An admin can make the change for you with \
+                 the `team` option.",
+                list.join(", ")
+            )
         }
     }
 }

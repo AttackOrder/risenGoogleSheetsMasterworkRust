@@ -36,8 +36,9 @@ is re-read after taking it.
 
 `resolve_team(tournament, team)` finds the team a captain command acts on:
 - with `team` given: admins only, that team in the resolved season;
-- otherwise: searches every active season (or the named tournament) for teams whose Manager ID
-  is the caller. None → error; more than one → asks for the `tournament` option.
+- otherwise: searches the named tournament's active season for teams whose Manager ID is the
+  caller. None → error; more than one (two teams in one season) → error saying an admin can act
+  for them with `team`.
 
 ## Replies and logging
 - Every command defers with an **ephemeral** (private) reply first, because sheet work can take

@@ -6,19 +6,20 @@ tags: [command, admin]
 **Who:** admin. **Code:** `addteam` in `discordBot/src/commands/admin.rs`.
 
 ```text
-/addteam team_name:SynGG Guo Next short_tag:GGS manager:@guo1 top:SCK#goat jungle:guo#1303
-         mid:<op.gg link> bottom:laime#kitty support:DShott#NA1 sub1:<multi op.gg link>
+/addteam tournament:Unstoppable team_name:SynGG Guo Next short_tag:GGS manager:@guo1
+         top:SCK#goat jungle:guo#1303 mid:<op.gg link> bottom:laime#kitty support:DShott#NA1
+         sub1:<multi op.gg link>
 ```
 
 | Option | Required | Meaning |
 |---|---|---|
+| `tournament` | yes, first | tournament name (`Unstoppable`) or the sheet's full title (`Fall 2026 Unstoppable`), so a team never lands in the wrong season ([[Commands Overview]]) |
 | `team_name` | yes | must be unique in the season |
 | `short_tag` | yes | 1–6 letters/digits, stored uppercase, unique |
 | `manager` | yes | Discord user picker; the manager is the team's captain |
 | `top` `jungle` `mid` `bottom` `support` | yes | Riot ID or op.gg / multi-op.gg link ([[op.gg Parsing]]) |
 | `sub1` … `sub5` | no | same formats |
 | `group` | no | division letter, default `A`; a new letter creates that division |
-| `tournament` | no | see [[Commands Overview]] |
 
 ## Flow
 1. **Parse** every player. Any unreadable entry stops the command and lists the problems.
@@ -38,12 +39,13 @@ tags: [command, admin]
 Same as `/addteam`, but the whole roster comes from **one multi op.gg link**:
 
 ```text
-/addteammulti team_name:SynGG Guo Next short_tag:GGS manager:@guo1 roster:<multi op.gg link>
+/addteammulti tournament:Unstoppable team_name:SynGG Guo Next short_tag:GGS manager:@guo1
+              roster:<multi op.gg link>
 ```
 
 The link's accounts fill the slots **in order**: Top, Jungle, Mid, Bottom, Support, then Sub 1–5.
 It needs 5 to 10 accounts, each one player (no alts; use `/addteam` for players with alts).
-`group` and `tournament` work as above. A list of Riot IDs in that order also works.
+`tournament` (required) and `group` work as above. A list of Riot IDs in that order also works.
 
 The sheet is locked for writing during step 3 and the tag is re-checked, so two admins adding
 teams at once can't collide ([[Bot Framework and Permissions]]).

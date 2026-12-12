@@ -228,7 +228,8 @@ that stays up:
 1. `/newseason season:Fall year:2026 tournament_name:Unstoppable` ([[newseason command]])
    Tournaments without a default in `[vetting.rank_caps]` need `rank_cap:` (or `/setrankcap`
    later; `none` for no cap) before anyone can be vetted.
-2. `/addteam …` for each team; `group:B` for a second division ([[addteam command]]), then
+2. `/addteam tournament:Unstoppable …` for each team; `group:B` for a second division
+   ([[addteam command]]), then
    `/vet tournament:Unstoppable` to vet the purple names ([[vet command]])
 3. `/generatematches start_day:12 start_month:9` (add `format:Swiss` for Swiss)
    ([[generatematches command]])

@@ -500,11 +500,13 @@ fn captains_are_found_in_their_own_season() {
     let (file, _, team) = captain_team(seasons.clone(), 7).unwrap();
     assert_eq!((file.id.as_str(), team.tag.as_str()), ("r", "R-02"));
 
+    // More than one match is refused with a pointer to an admin. (Captain commands always pass
+    // the tournament, so in practice that's two teams in one tournament's season.)
     let both = captain_team(seasons.clone(), 42).unwrap_err().to_string();
     assert!(both.contains("U-04 (Winter 2027 Unstoppable), A-13 (Winter 2027 Ascend)"), "{both}");
-    assert!(both.contains("Add the `tournament` option"), "{both}");
+    assert!(both.contains("An admin can make the change for you with the `team` option"), "{both}");
 
-    // With the option, only that tournament's season is searched.
+    // With the tournament option, only that tournament's season is searched.
     let ascend: Vec<_> = seasons.iter().filter(|(f, _)| season::matches_tournament(f, "ascend")).cloned().collect();
     let (file, _, team) = captain_team(ascend, 42).unwrap();
     assert_eq!((file.id.as_str(), team.tag.as_str(), team.group.as_str()), ("a", "A-13", "A"));

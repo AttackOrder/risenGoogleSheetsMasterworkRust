@@ -37,7 +37,8 @@ Footer  | Discord: …  | Playoffs begin | Rostered Player | Growth Clause | New
 - **op gg**: a multi-search link of the five starters' main accounts, rewritten whenever a
   starter changes.
 - **Manager**: the manager's Discord username. **Manager ID** (hidden): their Discord user ID,
-  which is how captains are recognised ([[Bot Framework and Permissions]]).
+  which is how captains are recognised ([[Bot Framework and Permissions]]). Both are written by
+  [[addteam command]] and changed with [[changecaptain command]].
 - **W / L**: series wins and losses, recomputed from the schedule after each report.
 
 ## Operations
@@ -48,6 +49,7 @@ Footer  | Discord: …  | Playoffs begin | Rostered Player | Growth Clause | New
 | `new_team_requests` | writes a whole team row |
 | `player_cell_request` | writes one player cell (text, link, colour) |
 | `opgg_request` | rewrites the op gg link |
+| `manager_requests` | writes a new manager's name and Discord ID ([[changecaptain command]]) |
 | `standings_requests` | writes W/L, then **moves rows** so each group is in standings order ([[Standings and Tiebreakers]]); rows keep their formatting and links |
 | `delete_empty_rows_requests` | removes empty team rows (used by [[generatematches command]]) |
 | `who_has(account)` | which team and slot already has an account (duplicate checks) |

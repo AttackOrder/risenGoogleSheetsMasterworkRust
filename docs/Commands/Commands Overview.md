@@ -12,6 +12,7 @@ How permissions work: [[Bot Framework and Permissions]].
 | `/newseason` | Admin | [[newseason command]] |
 | `/addteam` | Admin | [[addteam command]] |
 | `/addteammulti` | Admin | [[addteam command]] from one multi op.gg link |
+| `/changecaptain` | Admin | [[changecaptain command]] |
 | `/vet` | Admin | [[vet command]] |
 | `/generatematches` | Admin | [[generatematches command]] |
 | `/generatecodes` | Admin | [[generatecodes command]] |
@@ -23,11 +24,12 @@ How permissions work: [[Bot Framework and Permissions]].
 | `/reportmatch` | Either team's captain, or admin | [[reportmatch command]] |
 
 ## The `tournament` option
-Every command that works on a season has an optional `tournament` option. Type either the
-tournament name (`Unstoppable`) or the sheet's full title (`Fall 2026 Unstoppable`); case and
-extra spaces don't matter.
-Leave it out when only one tournament is running, or when you captain teams in only one. See
-[[Season Discovery and Metadata]].
+Every command that works on a season has a `tournament` option. Type either the tournament name
+(`Unstoppable`) or the sheet's full title (`Fall 2026 Unstoppable`); case and extra spaces don't
+matter.
+It's **required** on `/addteam`, `/addteammulti`, `/changecaptain`, `/vet`, `/replacemember` and
+`/subin`, so teams are never changed or vetted in the wrong season. Elsewhere it's optional: leave it out
+when only one tournament is running. See [[Season Discovery and Metadata]].
 
 ## A season, start to finish
 1. [[newseason command]]

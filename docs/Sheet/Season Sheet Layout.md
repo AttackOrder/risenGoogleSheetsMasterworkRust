@@ -8,7 +8,7 @@ Code: `discordBot/src/sheet/`. Every season sheet is a copy of the template (see
 
 | Tab | Note | Written by |
 |---|---|---|
-| Teams and Standings | [[Teams and Standings Tab]] | /addteam, /replacemember, /subin, /reportmatch (W/L, order) |
+| Teams and Standings | [[Teams and Standings Tab]] | /addteam, /changecaptain, /replacemember, /subin, /reportmatch (W/L, order) |
 | Weekly Schedule | [[Weekly Schedule Tab]] | /generatematches, /reportmatch, Swiss pairing |
 | Playoff Bracket | [[Playoff Bracket Tab]] | /generatematches, seeding, playoff reports |
 | TOURNAMENT CODES | [[Tournament Codes Tab]] | /generatecodes |

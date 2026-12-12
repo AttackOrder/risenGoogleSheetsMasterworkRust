@@ -40,42 +40,42 @@ impl From<RoleChoice> for Slot {
 #[poise::command(slash_command, guild_only, ephemeral)]
 pub async fn replacemember(
     ctx: Context<'_>,
+    #[description = "Tournament name (e.g. Unstoppable) or the sheet's full title"] tournament: String,
     #[description = "Role to replace"] player_role: RoleChoice,
     #[description = "New player: Riot ID or op.gg / multi op.gg link"] new_player: String,
-    #[description = "Tournament (if you captain teams in more than one)"] tournament: Option<String>,
     #[description = "Admins only: team tag to act for"] team: Option<String>,
     #[rename = "override"]
     #[description = "Admins only. True: skip vetting (after checking a held or denied player)"]
     override_vetting: Option<bool>,
 ) -> Result<(), Error> {
     ctx.defer_ephemeral().await?;
-    replace_slot(ctx, player_role.into(), &new_player, tournament.as_deref(), team.as_deref(), override_vetting == Some(true)).await
+    replace_slot(ctx, player_role.into(), &new_player, &tournament, team.as_deref(), override_vetting == Some(true)).await
 }
 
 /// Put a player in one of your team's sub slots. The new player is vetted first.
 #[poise::command(slash_command, guild_only, ephemeral)]
 pub async fn subin(
     ctx: Context<'_>,
+    #[description = "Tournament name (e.g. Unstoppable) or the sheet's full title"] tournament: String,
     #[description = "Sub slot (1–5)"]
     #[min = 1]
     #[max = 5]
     sub_slot: u8,
     #[description = "New player: Riot ID or op.gg / multi op.gg link"] new_player: String,
-    #[description = "Tournament (if you captain teams in more than one)"] tournament: Option<String>,
     #[description = "Admins only: team tag to act for"] team: Option<String>,
     #[rename = "override"]
     #[description = "Admins only. True: skip vetting (after checking a held or denied player)"]
     override_vetting: Option<bool>,
 ) -> Result<(), Error> {
     ctx.defer_ephemeral().await?;
-    replace_slot(ctx, Slot::Sub(sub_slot), &new_player, tournament.as_deref(), team.as_deref(), override_vetting == Some(true)).await
+    replace_slot(ctx, Slot::Sub(sub_slot), &new_player, &tournament, team.as_deref(), override_vetting == Some(true)).await
 }
 
 async fn replace_slot(
     ctx: Context<'_>,
     slot: Slot,
     input: &str,
-    tournament: Option<&str>,
+    tournament: &str,
     team_tag: Option<&str>,
     overridden: bool,
 ) -> Result<(), Error> {
@@ -85,7 +85,7 @@ async fn replace_slot(
     }
     let region = data.cfg.league.region.clone();
     let accounts = opgg::parse_player_input(input, &region)?;
-    let tc = resolve_team(ctx, tournament, team_tag).await?;
+    let tc = resolve_team(ctx, Some(tournament), team_tag).await?;
     let (season, team) = (&tc.season, &tc.team);
 
     if !tc.as_admin {

@@ -7,14 +7,14 @@ tags: [command, captain]
 in `discordBot/src/commands/captain.rs`.
 
 ```text
-/replacemember player_role:Mid new_player:https://op.gg/lol/summoners/na/Chosen-SKT
+/replacemember tournament:Unstoppable player_role:Mid new_player:https://op.gg/lol/summoners/na/Chosen-SKT
 ```
 
 | Option | Required | Meaning |
 |---|---|---|
+| `tournament` | yes, first | tournament name (`Unstoppable`) or the sheet's full title ([[Commands Overview]]) |
 | `player_role` | yes | Top, Jungle, Mid, Bottom or Support |
 | `new_player` | yes | Riot ID or op.gg / multi-op.gg link ([[op.gg Parsing]]) |
-| `tournament` | no | if you captain teams in more than one tournament |
 | `team` | no | admins only: the tag of the team to act for |
 | `override` | no | admins only: `True` skips vetting (after checking a held or denied player by hand); the log says so |
 

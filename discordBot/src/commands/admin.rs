@@ -154,6 +154,7 @@ pub async fn newseason(
 #[allow(clippy::too_many_arguments)]
 pub async fn addteam(
     ctx: Context<'_>,
+    #[description = "Tournament name (e.g. Unstoppable) or the sheet's full title"] tournament: String,
     #[description = "Team name"] team_name: String,
     #[description = "Short tag, e.g. GGS"] short_tag: String,
     #[description = "Team manager (also the captain)"] manager: serenity::User,
@@ -168,7 +169,6 @@ pub async fn addteam(
     #[description = "Sub 4"] sub4: Option<String>,
     #[description = "Sub 5"] sub5: Option<String>,
     #[description = "Division/group letter (default A)"] group: Option<String>,
-    #[description = "Tournament (needed when several are running)"] tournament: Option<String>,
 ) -> Result<(), Error> {
     ctx.defer_ephemeral().await?;
     require_admin(ctx).await?;
@@ -198,12 +198,12 @@ pub async fn addteam(
 #[poise::command(slash_command, guild_only, ephemeral)]
 pub async fn addteammulti(
     ctx: Context<'_>,
+    #[description = "Tournament name (e.g. Unstoppable) or the sheet's full title"] tournament: String,
     #[description = "Team name"] team_name: String,
     #[description = "Short tag, e.g. GGS"] short_tag: String,
     #[description = "Team manager (also the captain)"] manager: serenity::User,
     #[description = "Multi op.gg link: Top, Jungle, Mid, Bottom, Support, then up to 5 subs"] roster: String,
     #[description = "Division/group letter (default A)"] group: Option<String>,
-    #[description = "Tournament (needed when several are running)"] tournament: Option<String>,
 ) -> Result<(), Error> {
     ctx.defer_ephemeral().await?;
     require_admin(ctx).await?;
@@ -233,7 +233,7 @@ async fn add_team(
     manager: &serenity::User,
     players: Vec<(Slot, Vec<RiotId>)>,
     group: Option<String>,
-    tournament: Option<String>,
+    tournament: String,
 ) -> Result<(), Error> {
     let data = ctx.data();
     let region = data.cfg.league.region.clone();
@@ -251,7 +251,7 @@ async fn add_team(
     }
 
     let mut errors = Vec::new();
-    let season = season::resolve(&data.google, &data.cfg, tournament.as_deref()).await?;
+    let season = season::resolve(&data.google, &data.cfg, Some(&tournament)).await?;
     let teams = TeamsTab::load(&data.google, &season.spreadsheet_id, &region).await?;
     if let Some(t) = teams.find_tag(&tag) {
         bail!("tag `{tag}` is already used by {}", t.name);
@@ -308,6 +308,61 @@ async fn add_team(
     );
     log(ctx, format!("🆕 {summary}\nAdded by {}.", ctx.author().name)).await;
     reply(ctx, format!("✅ {summary}\n{}", season.url)).await
+}
+
+/// Make someone else a team's captain (its manager on the Teams tab).
+#[poise::command(slash_command, guild_only, ephemeral)]
+pub async fn changecaptain(
+    ctx: Context<'_>,
+    #[description = "Tournament name (e.g. Unstoppable) or the sheet's full title"] tournament: String,
+    #[description = "Team tag, e.g. GGS"] team_tag: String,
+    #[description = "The new captain: @ someone in the server"] captain: serenity::User,
+) -> Result<(), Error> {
+    ctx.defer_ephemeral().await?;
+    require_admin(ctx).await?;
+    if captain.bot {
+        bail!("{} is a bot; pick a person as captain", captain.name);
+    }
+    let data = ctx.data();
+    let region = data.cfg.league.region.clone();
+    let season = season::resolve(&data.google, &data.cfg, Some(&tournament)).await?;
+    let tag = team_tag.trim().to_uppercase();
+    let (team, others) = {
+        let _guard = data.lock(&season.spreadsheet_id).await;
+        let teams = TeamsTab::load(&data.google, &season.spreadsheet_id, &region).await?;
+        let team = teams
+            .find_tag(&tag)
+            .cloned()
+            .with_context(|| format!("no team with tag `{tag}` in {}", season.title))?;
+        if team.manager_id == Some(captain.id.get()) {
+            return reply(ctx, format!("<@{}> is already {tag}'s captain; nothing changed.", captain.id)).await;
+        }
+        let others: Vec<String> =
+            teams.teams_managed_by(captain.id.get()).iter().map(|t| t.tag.clone()).filter(|t| *t != tag).collect();
+        let requests = teams.manager_requests(team.row, &captain.name, captain.id.get())?;
+        data.google.batch_update(&season.spreadsheet_id, requests).await?;
+        (team, others)
+    };
+
+    let previous = match team.manager_id {
+        Some(id) => format!("<@{id}>"),
+        None if team.manager.is_empty() => "nobody".to_string(),
+        None => format!("`{}`", team.manager),
+    };
+    let mut text = format!(
+        "👑 **{} ({tag})** in **{}**: captain changed from {previous} to <@{}>.",
+        team.name, season.title, captain.id
+    );
+    if !others.is_empty() {
+        text.push_str(&format!(
+            "\n⚠️ <@{}> also captains {} in this season. Captain commands can't tell their teams apart, \
+             so an admin will have to make their roster changes with the `team` option.",
+            captain.id,
+            others.join(", ")
+        ));
+    }
+    log(ctx, format!("{text}\nChanged by {}.", ctx.author().name)).await;
+    reply(ctx, text).await
 }
 
 /// Build the weekly schedule and the playoff bracket slots.

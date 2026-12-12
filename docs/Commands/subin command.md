@@ -7,14 +7,14 @@ tags: [command, captain]
 `discordBot/src/commands/captain.rs`.
 
 ```text
-/subin sub_slot:2 new_player:Fangus#8093
+/subin tournament:Unstoppable sub_slot:2 new_player:Fangus#8093
 ```
 
 | Option | Required | Meaning |
 |---|---|---|
+| `tournament` | yes, first | tournament name (`Unstoppable`) or the sheet's full title ([[Commands Overview]]) |
 | `sub_slot` | yes | 1–5 |
 | `new_player` | yes | Riot ID or op.gg / multi-op.gg link ([[op.gg Parsing]]) |
-| `tournament` | no | if you captain teams in more than one tournament |
 | `team` | no | admins only: the tag of the team to act for |
 | `override` | no | admins only: `True` skips vetting (after checking a held or denied player by hand); the log says so |
 

@@ -419,6 +419,23 @@ impl TeamsTab {
     }
 
     /// Requests that write a whole new team row.
+    /// Requests that make `name` (Discord username) and `id` (Discord user ID) the team's
+    /// manager, who is also its captain. Needs the hidden "Manager ID" column.
+    pub fn manager_requests(&self, row: usize, name: &str, id: u64) -> Result<Vec<Value>> {
+        let id_col = self
+            .cols
+            .manager_id
+            .context("the Teams tab has no \"Manager ID\" column, so captains can't be recognised")?;
+        let text_cell = |col: usize, text: &str| {
+            json!({ "updateCells": {
+                "range": grid_range(self.sheet_id, row, row + 1, col, col + 1),
+                "rows": [{ "values": [{ "userEnteredValue": { "stringValue": text } }] }],
+                "fields": "userEnteredValue"
+            }})
+        };
+        Ok(vec![text_cell(self.cols.manager, name), text_cell(id_col, &id.to_string())])
+    }
+
     pub fn new_team_requests(&self, row: usize, team: &NewTeam, region: &str) -> Vec<Value> {
         let text_cell = |col: usize, value: Value| {
             json!({ "updateCells": {
@@ -655,6 +672,24 @@ mod tests {
         assert_eq!(tab.playoffs_begin, Some((8, 5)));
         let alt = RiotId::parse("sck#ALT").unwrap();
         assert_eq!(tab.who_has(&alt).map(|(t, s)| (t.tag.as_str(), s)), Some(("GGS", Slot::Top)));
+    }
+
+    #[test]
+    fn changing_the_captain_writes_name_and_id() {
+        let tab = TeamsTab::parse(&grid(), "na").unwrap();
+        let reqs = tab.manager_requests(3, "newcap", 987654321098765432).unwrap();
+        let cell = |r: &Value| {
+            let u = &r["updateCells"];
+            (u["range"]["startColumnIndex"].as_u64().unwrap(), u["rows"][0]["values"][0]["userEnteredValue"]["stringValue"].clone())
+        };
+        assert_eq!(cell(&reqs[0]), (4, json!("newcap")));
+        // The ID is text, so Sheets doesn't round an 18-digit number.
+        assert_eq!(cell(&reqs[1]), (16, json!("987654321098765432")));
+        assert!(reqs.iter().all(|r| r["updateCells"]["range"]["startRowIndex"] == 3));
+
+        let mut no_id = tab.clone();
+        no_id.cols.manager_id = None;
+        assert!(no_id.manager_requests(3, "x", 1).is_err());
     }
 
     #[test]

@@ -53,8 +53,7 @@ Each piece already has its slot in the code; only the inside is missing.
 ## 3. Missing features
 Not requested in the original spec, but likely to come up. Today each needs a manual sheet edit.
 
-- [ ] **Change a team's captain/manager.** Today: edit the Manager cell and the hidden
-  "Manager ID" cell by hand ([[Teams and Standings Tab]]).
+- [x] **Change a team's captain/manager**: `/changecaptain` ([[changecaptain command]]).
 - [ ] **Remove or withdraw a team** (and what happens to its scheduled matches).
 - [ ] **Report a player name change.** The sheet says name changes must be reported, but there is
   no command to update a Riot ID without a full `/replacemember` and re-vetting.
@@ -78,8 +77,8 @@ Behaviour that works but has edges worth knowing.
   bye as a win ([[Pairings]]).
 - [ ] **Swiss with several groups**: the next round is paired only once *every* group has
   finished the current week ([[Season Progression]]).
-- [ ] **A captain who manages two teams in the same season** gets an error from captain commands
-  that suggests the `tournament` option, which doesn't help there. An admin has to act for them
+- [ ] **A captain who manages two teams in the same season** can't use `/replacemember` or
+  `/subin`: the bot can't tell which team is meant, and says so. An admin has to act for them
   with the `team` option ([[Bot Framework and Permissions]]).
 - [ ] **One bot instance only**: write locks are in memory, so two instances could interleave
   edits to the same sheet ([[Docker and Deployment]]).
