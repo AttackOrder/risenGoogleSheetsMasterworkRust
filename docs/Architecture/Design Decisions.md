@@ -56,7 +56,8 @@ always says which one they mean, even when only one is running.
 
 ## Additions not in the original request
 - **[[seedplayoffs command]]**, so admins can settle unbreakable ties by reordering rows.
-- A `team` option on [[replacemember command]] and [[subin command]] so admins can act for a team.
+- A required `team_tag` on [[replacemember command]] and [[subin command]], so admins can act for any
+  team and one person can captain several.
 - Promoting a bench player with `/replacemember` frees their sub slot.
 - The Teams tab is **re-sorted by standings** after every report ([[Standings and Tiebreakers]]).
 - `/generatematches` deletes empty team rows left over from the template.

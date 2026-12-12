@@ -312,7 +312,7 @@ pub async fn changecaptain(
     let region = data.cfg.league.region.clone();
     let season = season::resolve(&data.google, &data.cfg, &tournament).await?;
     let tag = team_tag.trim().to_uppercase();
-    let (team, others) = {
+    let team = {
         let _guard = data.lock(&season.spreadsheet_id).await;
         let teams = TeamsTab::load(&data.google, &season.spreadsheet_id, &region).await?;
         let team = teams
@@ -322,11 +322,9 @@ pub async fn changecaptain(
         if team.manager_id == Some(captain.id.get()) {
             return reply(ctx, format!("<@{}> is already {tag}'s captain; nothing changed.", captain.id)).await;
         }
-        let others: Vec<String> =
-            teams.teams_managed_by(captain.id.get()).iter().map(|t| t.tag.clone()).filter(|t| *t != tag).collect();
         let requests = teams.manager_requests(team.row, &captain.name, captain.id.get())?;
         data.google.batch_update(&season.spreadsheet_id, requests).await?;
-        (team, others)
+        team
     };
 
     let previous = match team.manager_id {
@@ -334,18 +332,10 @@ pub async fn changecaptain(
         None if team.manager.is_empty() => "nobody".to_string(),
         None => format!("`{}`", team.manager),
     };
-    let mut text = format!(
+    let text = format!(
         "👑 **{} ({tag})** in **{}**: captain changed from {previous} to <@{}>.",
         team.name, season.title, captain.id
     );
-    if !others.is_empty() {
-        text.push_str(&format!(
-            "\n⚠️ <@{}> also captains {} in this season. Captain commands can't tell their teams apart, \
-             so an admin will have to make their roster changes with the `team` option.",
-            captain.id,
-            others.join(", ")
-        ));
-    }
     log(ctx, format!("{text}\nChanged by {}.", ctx.author().name)).await;
     reply(ctx, text).await
 }

@@ -9,8 +9,8 @@ Code: `roster_lock` in `discordBot/src/league.rs`.
 before its next playoff match until **that match is reported**.
 
 While locked, [[replacemember command]] and [[subin command]] are refused with a message naming
-the opponent, the round and the date. **Admins are exempt**, including when they use the `team`
-option. [[addteam command]] is never locked.
+the opponent, the round and the date. **Admins are exempt**.
+[[addteam command]] is never locked.
 
 ## How it's decided
 1. If playoffs aren't seeded yet, nothing is locked.

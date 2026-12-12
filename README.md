@@ -34,14 +34,14 @@ title). Non-admins wait 5 seconds between commands.
 | `/addteammulti tournament team_name short_tag manager roster [group]` | Admin | Same as `/addteam` from one multi op.gg link: its accounts fill Top, Jungle, Mid, Bottom, Support, then Sub 1–5, in order |
 | `/changecaptain tournament team_tag captain` | Admin | Makes the @-mentioned member the team's captain: writes their name and Discord ID on the Teams tab, so captain commands follow at once |
 | `/vet tournament [team]` | Admin | Vets every purple name on the roster list: passing names get the normal colour, failing ones turn red (reason in the cell note), names op.gg couldn't check stay purple |
-| `/replacemember tournament player_role new_player [team] [override]` | Captain | Vets the new player, then replaces that starter. A player already on the team's bench moves up |
-| `/subin tournament sub_slot new_player [team] [override]` | Captain | Vets the new player, then fills or overwrites that sub slot and says who was replaced |
+| `/replacemember tournament team_tag player_role new_player [override]` | That team's captain or admin | Vets the new player, then replaces that starter. A player already on the team's bench moves up |
+| `/subin tournament team_tag sub_slot new_player [override]` | That team's captain or admin | Vets the new player, then fills or overwrites that sub slot and says who was replaced |
 | `/reportmatch tournament week screenshot winning_team_tag losing_team_tag winning_team_record losing_team_record` | Either captain or admin | `week` is a week number, a playoff round (`round of 12`, `quarterfinals`, `semifinals`, `finals`) or `tiebreaker1`–`3`. Uploads the screenshot to the season's folder, writes the score (tiebreakers go to the Tiebreakers tab), updates W/L and standings, pairs the next Swiss round, seeds playoffs when the regular season ends, and advances bracket winners |
 | `/generatematches tournament start_day start_month [start_year] [format] [swiss_rounds] [playoff_teams] [overwrite]` | Admin | Round robin (per group) or Swiss, weekly from the start date, skipping holidays and blackout dates; blue side balanced; empty bracket slots drawn with dates |
 | `/generatecodes tournament` | Admin | Codes for every match on the next match date (today counts): one per possible game (3 for Bo3, 5 for Bo5), written to TOURNAMENT CODES |
 | `/seedplayoffs tournament` | Admin | Re-seeds the bracket from the Teams tab's current row order, after an admin settles a tie by moving rows |
 
-`[team]` and `[override]` (skip vetting after checking a player by hand) are for admins. Captains are found by their Discord ID, which is
+`[override]` (skip vetting after checking a player by hand) is for admins. Captains are found by their Discord ID, which is
 stored in a hidden "Manager ID" column.
 
 ## How it behaves

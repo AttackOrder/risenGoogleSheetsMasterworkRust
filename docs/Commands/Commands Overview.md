@@ -19,8 +19,8 @@ How permissions work: [[Bot Framework and Permissions]].
 | `/seedplayoffs` | Admin | [[seedplayoffs command]] |
 | `/checkgrowth` | Admin | re-checks ranks for the growth clause ([[Autovetter]]) |
 | `/setrankcap` | Admin | changes the season's rank cap, stored in its sheet ([[Autovetter]]) |
-| `/replacemember` | Captain (admin with `team`) | [[replacemember command]] |
-| `/subin` | Captain (admin with `team`) | [[subin command]] |
+| `/replacemember` | That team's captain, or admin | [[replacemember command]] |
+| `/subin` | That team's captain, or admin | [[subin command]] |
 | `/reportmatch` | Either team's captain, or admin | [[reportmatch command]] |
 
 Non-admins wait 5 seconds between commands ([[Bot Framework and Permissions]]).

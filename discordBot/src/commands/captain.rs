@@ -1,6 +1,6 @@
 //! Captain commands: /replacemember, /subin, /reportmatch.
 
-use super::{is_admin, log, reply, resolve_team, vet_players, Context, Error};
+use super::{is_admin, log, reply, vet_players, Context, Error};
 use risen_shared::vetting::VetStatus;
 use crate::league::{self, date_label, Progress};
 use crate::schedule::playoffs::PlayoffResult;
@@ -9,7 +9,7 @@ use crate::sheet::tiebreakers::{self, TiebreakerResult};
 use crate::season;
 use crate::sheet::bracket::BracketTab;
 use crate::sheet::schedule_tab::ScheduleTab;
-use crate::sheet::teams::{Slot, TeamsTab};
+use crate::sheet::teams::{Slot, TeamRow, TeamsTab};
 use anyhow::{bail, Context as _};
 use poise::serenity_prelude as serenity;
 use risen_shared::{opgg, RiotId};
@@ -40,15 +40,15 @@ impl From<RoleChoice> for Slot {
 pub async fn replacemember(
     ctx: Context<'_>,
     #[description = "Tournament name (e.g. Unstoppable) or the sheet's full title"] tournament: String,
+    #[description = "Your team's tag, e.g. GGS"] team_tag: String,
     #[description = "Role to replace"] player_role: RoleChoice,
     #[description = "New player: Riot ID or op.gg / multi op.gg link"] new_player: String,
-    #[description = "Admins only: team tag to act for"] team: Option<String>,
     #[rename = "override"]
     #[description = "Admins only. True: skip vetting (after checking a held or denied player)"]
     override_vetting: Option<bool>,
 ) -> Result<(), Error> {
     ctx.defer_ephemeral().await?;
-    replace_slot(ctx, player_role.into(), &new_player, &tournament, team.as_deref(), override_vetting == Some(true)).await
+    replace_slot(ctx, player_role.into(), &new_player, &tournament, &team_tag, override_vetting == Some(true)).await
 }
 
 /// Put a player in one of your team's sub slots. The new player is vetted first.
@@ -56,18 +56,28 @@ pub async fn replacemember(
 pub async fn subin(
     ctx: Context<'_>,
     #[description = "Tournament name (e.g. Unstoppable) or the sheet's full title"] tournament: String,
+    #[description = "Your team's tag, e.g. GGS"] team_tag: String,
     #[description = "Sub slot (1–5)"]
     #[min = 1]
     #[max = 5]
     sub_slot: u8,
     #[description = "New player: Riot ID or op.gg / multi op.gg link"] new_player: String,
-    #[description = "Admins only: team tag to act for"] team: Option<String>,
     #[rename = "override"]
     #[description = "Admins only. True: skip vetting (after checking a held or denied player)"]
     override_vetting: Option<bool>,
 ) -> Result<(), Error> {
     ctx.defer_ephemeral().await?;
-    replace_slot(ctx, Slot::Sub(sub_slot), &new_player, &tournament, team.as_deref(), override_vetting == Some(true)).await
+    replace_slot(ctx, Slot::Sub(sub_slot), &new_player, &tournament, &team_tag, override_vetting == Some(true)).await
+}
+
+/// The team with this tag, if `user` may change its roster: its captain, or an admin.
+pub fn roster_team<'a>(teams: &'a TeamsTab, tag: &str, user: u64, admin: bool) -> anyhow::Result<&'a TeamRow> {
+    let tag = tag.trim();
+    let team = teams.find_tag(tag).with_context(|| format!("no team with tag `{tag}` in this tournament"))?;
+    if !admin && team.manager_id != Some(user) {
+        bail!("you are not {}'s captain; only its captain or an admin can change its roster", team.tag);
+    }
+    Ok(team)
 }
 
 async fn replace_slot(
@@ -75,26 +85,28 @@ async fn replace_slot(
     slot: Slot,
     input: &str,
     tournament: &str,
-    team_tag: Option<&str>,
+    team_tag: &str,
     overridden: bool,
 ) -> Result<(), Error> {
     let data = ctx.data();
-    if overridden && !is_admin(ctx).await {
+    let admin = is_admin(ctx).await;
+    if overridden && !admin {
         bail!("only admins can use `override`");
     }
     let region = data.cfg.league.region.clone();
     let accounts = opgg::parse_player_input(input, &region)?;
-    let tc = resolve_team(ctx, tournament, team_tag).await?;
-    let (season, team) = (&tc.season, &tc.team);
+    let season = &season::resolve(&data.google, &data.cfg, tournament).await?;
+    let teams = TeamsTab::load(&data.google, &season.spreadsheet_id, &region).await?;
+    let team = roster_team(&teams, team_tag, ctx.author().id.get(), admin)?;
 
-    if !tc.as_admin {
+    if !admin {
         if let Some(reason) = league::roster_lock(data, season, &team.tag).await? {
             bail!("{reason}");
         }
     }
 
     // Checked now to fail fast, and again under the lock after vetting (which takes minutes).
-    roster_conflicts(&tc.teams, &team.tag, slot, &accounts)?;
+    roster_conflicts(&teams, &team.tag, slot, &accounts)?;
 
     let vet_text = if overridden {
         "⚠️ Vetting skipped: changed with `override`.".to_string()
@@ -108,11 +120,10 @@ async fn replace_slot(
             VetStatus::ManualReview => {
                 let text = format!(
                     "🔍 **{}** {}: `{}` is held for manual review; the roster was not changed. An admin will \
-                     check op.gg and can make the change with `team: {}` and `override: True`.\n{}",
+                     check them and can make the change with `override: True`.\n{}",
                     team.tag,
                     slot.label(),
                     accounts[0],
-                    team.tag,
                     vetting.lines()
                 );
                 log(ctx, format!("{text}\nRequested by {} ({}).", ctx.author().name, season.title)).await;

@@ -26,7 +26,6 @@ tags: [command, admin]
 ## Rules
 - Bots can't be captains.
 - Picking the current captain changes nothing.
-- If the new captain already captains another team in the same season, it still goes ahead but
-  warns: [[replacemember command]] and [[subin command]] can't tell their teams apart, so an
-  admin has to make their roster changes with the `team` option.
+- One person can captain several teams, even in the same season: [[replacemember command]] and
+  [[subin command]] take the team's tag.
 - The sheet is locked while writing, like every roster change.

@@ -1,10 +1,10 @@
 //! Several seasons running at the same time, each with a different number of teams, groups
 //! and format: their schedules, a whole season played to a champion in each (interleaved week
-//! by week), picking the season a command means, finding a captain's team across seasons, and
+//! by week), picking the season a command means, who may change which team's roster, and
 //! the per-sheet write locks. Everything here runs the same code the commands use, without
 //! Discord or Google.
 
-use crate::commands::{captain_team, SheetLocks};
+use crate::commands::{captain::roster_team, SheetLocks};
 use crate::config::ScheduleConfig;
 use crate::google::drive::DriveFile;
 use crate::schedule::calendar::Calendar;
@@ -458,8 +458,9 @@ fn the_tournament_option_picks_the_right_season() {
 }
 
 #[test]
-fn captains_are_found_in_their_own_season() {
-    // Three seasons of different sizes. User 42 captains a team in two of them, user 7 in one.
+fn captains_change_only_their_own_teams() {
+    // Three seasons of different sizes. User 42 captains two teams in Ascend and
+    // one in Unstoppable, user 7 one in Rampage.
     let teams = |spec: &Spec, captains: &[(usize, u64)]| -> Vec<(&'static str, Vec<(String, u64)>)> {
         let letters = ["A", "B"];
         groups_of(spec)
@@ -481,38 +482,39 @@ fn captains_are_found_in_their_own_season() {
     let all = seasons();
     let spec = |t: &str| all.iter().find(|s| s.tournament == t).unwrap();
     let sheets = [
-        ("r", "Fall 2026 Rampage", spec("Rampage"), vec![(2, 7)]),
-        ("u", "Winter 2027 Unstoppable", spec("Unstoppable"), vec![(4, 42)]),
-        ("a", "Winter 2027 Ascend", spec("Ascend"), vec![(13, 42)]),
+        ("Fall 2026 Rampage", spec("Rampage"), vec![(2, 7)]),
+        ("Winter 2027 Unstoppable", spec("Unstoppable"), vec![(4, 42)]),
+        ("Winter 2027 Ascend", spec("Ascend"), vec![(13, 42), (5, 42)]),
     ];
-    let seasons: Vec<(DriveFile, TeamsTab)> = sheets
+    let tabs: Vec<TeamsTab> = sheets
         .iter()
-        .map(|(id, title, spec, captains)| {
+        .map(|(title, spec, captains)| {
             let tab = TeamsTab::parse(&teams_grid(&teams(spec, captains)), "na").unwrap();
             // The tab reads back with the season's own size and groups.
             assert_eq!(tab.teams.len(), spec.groups.iter().sum::<usize>(), "{title}");
             let sizes: Vec<usize> = tab.active_groups().iter().map(|g| tab.teams_in_group(&g.letter).len()).collect();
             assert_eq!(sizes, spec.groups, "{title}");
-            (season_file(id, &spec.tournament, title), tab)
+            tab
         })
         .collect();
 
-    let (file, _, team) = captain_team(seasons.clone(), 7).unwrap();
-    assert_eq!((file.id.as_str(), team.tag.as_str()), ("r", "R-02"));
+    let [rampage, unstoppable, ascend] = &tabs[..] else { unreachable!() };
+    let team = |tab: &TeamsTab, tag: &str, user: u64, admin: bool| {
+        roster_team(tab, tag, user, admin).map(|t| t.tag.clone()).map_err(|e| e.to_string())
+    };
 
-    // More than one match is refused with a pointer to an admin. (Captain commands always pass
-    // the tournament, so in practice that's two teams in one tournament's season.)
-    let both = captain_team(seasons.clone(), 42).unwrap_err().to_string();
-    assert!(both.contains("U-04 (Winter 2027 Unstoppable), A-13 (Winter 2027 Ascend)"), "{both}");
-    assert!(both.contains("An admin can make the change for you with the `team` option"), "{both}");
+    assert_eq!(team(rampage, " r-02 ", 7, false), Ok("R-02".into()), "any case and spacing");
+    assert_eq!(team(unstoppable, "U-04", 42, false), Ok("U-04".into()));
+    // Two teams in one season: the tag says which.
+    assert_eq!(team(ascend, "A-13", 42, false), Ok("A-13".into()));
+    assert_eq!(team(ascend, "A-05", 42, false), Ok("A-05".into()));
 
-    // With the tournament option, only that tournament's season is searched.
-    let ascend: Vec<_> = seasons.iter().filter(|(f, _)| season::matches_tournament(f, "ascend")).cloned().collect();
-    let (file, _, team) = captain_team(ascend, 42).unwrap();
-    assert_eq!((file.id.as_str(), team.tag.as_str(), team.group.as_str()), ("a", "A-13", "A"));
-
-    let nobody = captain_team(seasons, 999).unwrap_err().to_string();
-    assert_eq!(nobody, "you are not the captain of a team in that tournament's active season");
+    // Someone else's team is refused, unless an admin asks.
+    let other = team(ascend, "A-06", 42, false).unwrap_err();
+    assert!(other.starts_with("you are not A-06's captain"), "{other}");
+    assert!(team(rampage, "R-02", 42, false).is_err(), "captains another tournament's team only");
+    assert_eq!(team(ascend, "A-06", 1, true), Ok("A-06".into()));
+    assert!(team(ascend, "NOPE", 1, true).unwrap_err().starts_with("no team with tag `NOPE`"));
 }
 
 #[tokio::test]

@@ -276,10 +276,6 @@ impl TeamsTab {
         self.teams.iter().find(|t| t.name.trim().eq_ignore_ascii_case(name.trim()))
     }
 
-    pub fn teams_managed_by(&self, user_id: u64) -> Vec<&TeamRow> {
-        self.teams.iter().filter(|t| t.manager_id == Some(user_id)).collect()
-    }
-
     /// Which team and slot already holds this account, if any.
     pub fn who_has(&self, account: &RiotId) -> Option<(&TeamRow, Slot)> {
         let key = account.key();

@@ -3,19 +3,19 @@ tags: [command, captain]
 ---
 # /subin
 
-**Who:** team captain; admins with the `team` option. **Code:** `subin` / `replace_slot` in
+**Who:** that team's captain, or an admin. **Code:** `subin` / `replace_slot` in
 `discordBot/src/commands/captain.rs`.
 
 ```text
-/subin tournament:Unstoppable sub_slot:2 new_player:Fangus#8093
+/subin tournament:Unstoppable team_tag:GGS sub_slot:2 new_player:Fangus#8093
 ```
 
 | Option | Required | Meaning |
 |---|---|---|
 | `tournament` | yes, first | tournament name (`Unstoppable`) or the sheet's full title ([[Commands Overview]]) |
+| `team_tag` | yes | the team's tag; you must be its captain, or an admin |
 | `sub_slot` | yes | 1–5 |
 | `new_player` | yes | Riot ID or op.gg / multi-op.gg link ([[op.gg Parsing]]) |
-| `team` | no | admins only: the tag of the team to act for |
 | `override` | no | admins only: `True` skips vetting (after checking a held or denied player by hand); the log says so |
 
 ## Flow

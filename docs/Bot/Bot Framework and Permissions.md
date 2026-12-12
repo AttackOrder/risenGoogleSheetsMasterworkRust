@@ -34,11 +34,8 @@ is re-read after taking it.
 - **Captain**: their Discord ID is in a team's hidden "Manager ID" cell
   ([[Teams and Standings Tab]]).
 
-`resolve_team(tournament, team)` finds the team a captain command acts on:
-- with `team` given: admins only, that team in the resolved season;
-- otherwise: searches the named tournament's active season for teams whose Manager ID is the
-  caller. None → error; more than one (two teams in one season) → error saying an admin can act
-  for them with `team`.
+Roster commands name the team with `team_tag`. `roster_team` finds it in the season and checks that
+the caller is its captain or an admin. Someone may captain several teams, even in one season.
 
 ### Cooldown
 Anyone without the admin role waits **5 seconds** between commands (`USER_COOLDOWN`). It's per

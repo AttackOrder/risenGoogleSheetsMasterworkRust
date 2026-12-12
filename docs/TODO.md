@@ -76,9 +76,6 @@ Behaviour that works but has edges worth knowing.
   bye as a win ([[Pairings]]).
 - [ ] **Swiss with several groups**: the next round is paired only once *every* group has
   finished the current week ([[Season Progression]]).
-- [ ] **A captain who manages two teams in the same season** can't use `/replacemember` or
-  `/subin`: the bot can't tell which team is meant, and says so. An admin has to act for them
-  with the `team` option ([[Bot Framework and Permissions]]).
 - [ ] **One bot instance only**: write locks are in memory, so two instances could interleave
   edits to the same sheet ([[Docker and Deployment]]).
 - [ ] **No automated tests for the Discord and Google parts**: the logic and parsing are covered,
@@ -91,9 +88,6 @@ Behaviour that works but has edges worth knowing.
 - [ ] **If `/newseason` can't retire the old season**, both stay active: the tournament
   name then means the newer season. Move the old sheet out of the seasons folder
   to retire it ([[newseason command]]).
-- [ ] **op.gg's past-season rank may be the final rank, not the peak.** Once op.gg moves to the
-  next season, the previous season's peak comes from its past-seasons table, which may show the
-  season's final rank instead ([[Autovetter]]).
 
 ## Related
 - [[Design Decisions]]: why things work the way they do

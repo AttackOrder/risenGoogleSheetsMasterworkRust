@@ -1,15 +1,13 @@
 //! Discord side: framework setup, shared state and helpers.
 
 mod admin;
-mod captain;
+pub mod captain;
 
 use crate::config::{self, Config};
-use crate::google::drive::DriveFile;
 use crate::google::GoogleClient;
 use crate::riot_codes::{CodeProvider, DummyCodeProvider};
 use crate::schedule::calendar::Calendar;
-use crate::season::{self, Season};
-use crate::sheet::teams::{TeamRow, TeamsTab};
+use crate::season::Season;
 use crate::vetter_client::VetterClient;
 use anyhow::{bail, Result};
 use chrono::{NaiveDate, NaiveTime, Utc};
@@ -328,71 +326,6 @@ pub fn verdict_lines(resp: &VetResponse) -> String {
         }
     }
     lines.join("\n")
-}
-
-/// The team a captain command acts on.
-pub struct TeamContext {
-    pub season: Season,
-    pub teams: TeamsTab,
-    pub team: TeamRow,
-    pub as_admin: bool,
-}
-
-/// Finds the team the user captains (or, for admins passing `team_tag`, that team).
-pub async fn resolve_team(ctx: Context<'_>, tournament: &str, team_tag: Option<&str>) -> Result<TeamContext> {
-    let data = ctx.data();
-    let admin = is_admin(ctx).await;
-    let region = &data.cfg.league.region;
-    if let Some(tag) = team_tag {
-        if !admin {
-            bail!("only admins can act for another team; leave out the `team` option");
-        }
-        let season = season::resolve(&data.google, &data.cfg, tournament).await?;
-        let teams = TeamsTab::load(&data.google, &season.spreadsheet_id, region).await?;
-        let team = teams
-            .find_tag(tag)
-            .cloned()
-            .ok_or_else(|| anyhow::anyhow!("no team with tag `{tag}` in {}", season.title))?;
-        return Ok(TeamContext { season, teams, team, as_admin: true });
-    }
-
-    let user = ctx.author().id.get();
-    let files = season::active_season_files(&data.google, &data.cfg).await?;
-    let files: Vec<_> = files.into_iter().filter(|f| season::matches_tournament(f, tournament)).collect();
-    if files.is_empty() {
-        bail!("no active season for tournament `{tournament}`");
-    }
-    let mut seasons = Vec::new();
-    for f in files {
-        let teams = TeamsTab::load(&data.google, &f.id, region).await?;
-        seasons.push((f, teams));
-    }
-    let (file, teams, team) = captain_team(seasons, user)?;
-    let season = season::load(&data.google, &file).await?;
-    Ok(TeamContext { season, teams, team, as_admin: admin })
-}
-
-/// The one team `user` captains across `seasons` (each season's file and Teams tab).
-pub fn captain_team(seasons: Vec<(DriveFile, TeamsTab)>, user: u64) -> Result<(DriveFile, TeamsTab, TeamRow)> {
-    let mut found = Vec::new();
-    for (f, teams) in seasons {
-        let mine: Vec<TeamRow> = teams.teams_managed_by(user).into_iter().cloned().collect();
-        for t in mine {
-            found.push((f.clone(), teams.clone(), t));
-        }
-    }
-    match found.len() {
-        0 => bail!("you are not the captain of a team in that tournament's active season"),
-        1 => Ok(found.remove(0)),
-        _ => {
-            let list: Vec<String> = found.iter().map(|(f, _, t)| format!("{} ({})", t.tag, f.name)).collect();
-            bail!(
-                "you captain more than one team in this tournament: {}. An admin can make the change for you with \
-                 the `team` option.",
-                list.join(", ")
-            )
-        }
-    }
 }
 
 #[cfg(test)]
