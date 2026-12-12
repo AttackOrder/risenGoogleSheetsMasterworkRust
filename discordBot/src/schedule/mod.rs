@@ -3,6 +3,7 @@
 pub mod calendar;
 pub mod pairing;
 pub mod playoffs;
+pub mod stage;
 pub mod standings;
 
 use serde::{Deserialize, Serialize};

@@ -13,6 +13,7 @@ Code: `discordBot/src/sheet/`. Every season sheet is a copy of the template (see
 | Playoff Bracket | [[Playoff Bracket Tab]] | /generatematches, seeding, playoff reports |
 | TOURNAMENT CODES | [[Tournament Codes Tab]] | /generatecodes |
 | GC Tracker | [[GC Tracker Tab]] | /addteam, /replacemember, /subin (growth-clause players) |
+| Tiebreakers | [[Tiebreakers Tab]]; empty unless tiebreakers are played | /newseason (adds it), /reportmatch week:tiebreaker1–3 |
 | Bot Settings (hidden) | `Rank cap` row read by vetting ([[Autovetter]]); created if missing | /newseason, /setrankcap |
 
 ## How the bot finds things

@@ -265,24 +265,6 @@ impl PlayoffMeta {
         self.matches.iter().max_by_key(|m| m.round)
     }
 
-    /// The unplayed match between these two teams, if both are already in it.
-    pub fn find_match(
-        &self,
-        team_a: &str,
-        team_b: &str,
-        results: &HashMap<String, PlayoffResult>,
-    ) -> Option<&BracketMatch> {
-        self.matches.iter().find(|m| {
-            if self.is_bye_match(m) {
-                return false;
-            }
-            let (a, b) = self.sides(m, results);
-            let (Some(a), Some(b)) = (a.team(), b.team()) else { return false };
-            (a.eq_ignore_ascii_case(team_a) && b.eq_ignore_ascii_case(team_b))
-                || (a.eq_ignore_ascii_case(team_b) && b.eq_ignore_ascii_case(team_a))
-        })
-    }
-
     /// The team's next unreported match, with its round date.
     pub fn next_match_for(
         &self,
@@ -354,7 +336,7 @@ mod tests {
         results.insert("R0M1".into(), PlayoffResult::parse("RWZ 3-0 BARN").unwrap());
         results.insert("R0M3".into(), PlayoffResult::parse("TF 3-2 RFO").unwrap());
         assert_eq!(meta.cell_text(semi, &results), "GGS vs RWZ");
-        assert_eq!(meta.find_match("rwz", "GGS", &results).unwrap().id, "R1M0");
+        assert_eq!(meta.next_match_for("rwz", &results).unwrap().0.id, "R1M0");
         assert_eq!(meta.next_match_for("CBT", &results).unwrap().1, ymd(11, 14));
     }
 

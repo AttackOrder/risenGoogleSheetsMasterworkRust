@@ -198,14 +198,22 @@ impl GoogleClient {
 
     /// The titles of every tab in the spreadsheet, hidden ones included.
     pub async fn tab_titles(&self, spreadsheet_id: &str) -> Result<Vec<String>> {
+        Ok(self.tabs(spreadsheet_id).await?.into_iter().map(|(_, title)| title).collect())
+    }
+
+    /// (sheet id, title) of every tab, hidden ones included.
+    pub async fn tabs(&self, spreadsheet_id: &str) -> Result<Vec<(i64, String)>> {
         let v = self
-            .get(&format!("{SHEETS}/{spreadsheet_id}"), &[("fields", "sheets.properties.title")])
+            .get(&format!("{SHEETS}/{spreadsheet_id}"), &[("fields", "sheets.properties(sheetId,title)")])
             .await?;
         Ok(v["sheets"]
             .as_array()
             .into_iter()
             .flatten()
-            .filter_map(|s| s["properties"]["title"].as_str().map(String::from))
+            .filter_map(|s| {
+                let p = &s["properties"];
+                Some((p["sheetId"].as_i64()?, p["title"].as_str()?.to_string()))
+            })
             .collect())
     }
 

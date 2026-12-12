@@ -95,6 +95,7 @@ pub async fn newseason(
     };
     new_season.save_meta(&data.google).await?;
     sheet_settings::write_rank_cap(&data.google, &file.id, cap).await?;
+    sheet::tiebreakers::ensure_tab(&data.google, &file.id).await?;
 
     let mut notes = vec![format!("Rank cap: **{cap}** ({cap_source}).")];
     if let Err(e) = data.google.drive_share_anyone_reader(&file.id).await {

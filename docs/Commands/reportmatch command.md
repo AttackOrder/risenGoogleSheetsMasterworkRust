@@ -7,12 +7,13 @@ tags: [command, captain]
 `discordBot/src/commands/captain.rs`.
 
 ```text
-/reportmatch screenshot:<image> winning_team_tag:GGS losing_team_tag:TF
+/reportmatch week:3 screenshot:<image> winning_team_tag:GGS losing_team_tag:TF
              winning_team_record:2 losing_team_record:1
 ```
 
 | Option | Required | Meaning |
 |---|---|---|
+| `week` | yes, first | `1`, `2`… (or `week 3`), `quarterfinals`, `semifinals`, `finals`, or `tiebreaker1`–`tiebreaker3`. Also accepted: `qf`, `semis`, `final`, `round of 16`, `tiebreaker 2`, `tb2`; any case |
 | `screenshot` | yes | an image of the result |
 | `winning_team_tag` / `losing_team_tag` | yes | team tags |
 | `winning_team_record` / `losing_team_record` | yes | **games won in the series**, e.g. 2 and 1 |
@@ -21,33 +22,45 @@ tags: [command, captain]
 ## Flow
 ```mermaid
 flowchart TD
-    A[Check: two different teams, image attached] --> B[Caller is a captain of either team, or admin]
-    B --> C{Unplayed playoff match between them?}
-    C -- yes --> P[Playoff, best of 5]
-    C -- no --> D[Regular season, best of 3]
-    P --> E[Validate score: winner has exactly 3, loser at most 2]
-    D --> E2[Validate score: winner has exactly 2, loser at most 1]
-    E --> U[Upload screenshot]
-    E2 --> U
-    U --> W{Which?}
-    W -- playoff --> WB[Write result in bracket, redraw]
-    W -- regular --> WS[Write scores, refresh standings, advance season]
-    WB --> L[Reply + log channel with screenshot link]
-    WS --> L
+    A[Check: week understood, two different teams, image attached] --> B[Caller is a captain of either team, or admin]
+    B --> W{week}
+    W -- number --> D[Their match in that week]
+    W -- playoff round --> P[Their match in that round]
+    W -- tiebreaker N --> T[Row N of the Tiebreakers tab]
+    D --> E2[Score: winner exactly 2, loser at most 1]
+    P --> E[Score: winner exactly 3, loser at most 2]
+    T --> E3[Score: 1-0, or a regular-season score]
+    E2 --> U[Upload screenshot]
+    E --> U
+    E3 --> U
+    U --> X{Write}
+    X -- week --> WS[Write scores, refresh standings, advance season]
+    X -- playoff --> WB[Write result in bracket, redraw]
+    X -- tiebreaker --> WT[Write winner, score, loser, date, screenshot link]
+    WS --> L[Reply + log channel with screenshot link]
+    WB --> L
+    WT --> L
 ```
+Every check happens before the screenshot is uploaded, so a rejected report changes nothing; the
+reply starts with "Result not recorded" and says why.
 
 ## Finding the match
-- **Playoffs** (once seeded): the unplayed bracket match with both teams in it.
-- **Regular season**: the earliest week with this pairing that has no scores yet. Scores go in the
-  right columns whichever side the winner was on ([[Weekly Schedule Tab]]).
+- **Week N**: the match between the two teams in that week. If they don't play that week, the
+  reply says which week they do play. Scores go in the right columns whichever side the winner
+  was on ([[Weekly Schedule Tab]]).
+- **Playoff round**: needs the playoffs seeded. The match in that round with both teams in it; if
+  the bracket has no such round, the reply lists its rounds.
+- **Tiebreaker N**: row N of the [[Tiebreakers Tab]] (added to the sheet if it's missing).
+  Tiebreaker results don't reseed the playoffs: if one decides seeding, an admin reorders the tied
+  teams on the Teams tab and runs [[seedplayoffs command]]. The reply says so.
 
 ## Already reported
-A second report of the same match is **refused**, unless it comes from an admin, in which case it
-**replaces** the result (the latest matching match, for corrections).
+A second report of the same match (or tiebreaker) is **refused**, unless it comes from an admin, in
+which case it **replaces** the result, for corrections.
 
 ## Screenshot
 Uploaded to the season's "<title> Screenshots" folder on the Shared Drive, named like
-`Week 3 - GGS 2-1 TF.png` or `Semifinals - GGS 3-0 CBT.png`. The link is posted in the log channel.
+`Week 3 - GGS 2-1 TF.png`, `Semifinals - GGS 3-0 CBT.png` or `Tiebreaker 1 - GGS 1-0 TF.png`. The link is posted in the log channel.
 
 ## Afterwards
 - Regular season: W/L and row order update ([[Standings and Tiebreakers]]); the next Swiss round

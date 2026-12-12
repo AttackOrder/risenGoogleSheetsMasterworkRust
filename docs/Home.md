@@ -35,6 +35,7 @@ Open this `docs` folder as a vault in Obsidian and start here.
 - [[Playoff Bracket Tab]]
 - [[Tournament Codes Tab]]
 - [[GC Tracker Tab]]
+- [[Tiebreakers Tab]]
 
 ## Scheduling and season logic
 - [[Calendar and Holidays]]

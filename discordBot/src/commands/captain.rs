@@ -4,6 +4,8 @@ use super::{is_admin, log, reply, resolve_team, vet_players, Context, Error};
 use risen_shared::vetting::VetStatus;
 use crate::league::{self, date_label, Progress};
 use crate::schedule::playoffs::PlayoffResult;
+use crate::schedule::stage::Stage;
+use crate::sheet::tiebreakers::{self, TiebreakerResult};
 use crate::season;
 use crate::sheet::bracket::BracketTab;
 use crate::sheet::schedule_tab::ScheduleTab;
@@ -179,8 +181,10 @@ async fn replace_slot(
 
 /// Report a match result with a screenshot. Either team's captain (or an admin) can report.
 #[poise::command(slash_command, guild_only, ephemeral)]
+#[allow(clippy::too_many_arguments)]
 pub async fn reportmatch(
     ctx: Context<'_>,
+    #[description = "Week number (1, 2…), quarterfinals, semifinals, finals, or tiebreaker1–3"] week: String,
     #[description = "Screenshot of the final game's result"] screenshot: serenity::Attachment,
     #[description = "Tag of the team that won the series"] winning_team_tag: String,
     #[description = "Tag of the team that lost the series"] losing_team_tag: String,
@@ -197,13 +201,20 @@ pub async fn reportmatch(
     ctx.defer_ephemeral().await?;
     let data = ctx.data();
     let admin = is_admin(ctx).await;
+    let Some(stage) = Stage::parse(&week) else {
+        bail!(
+            "Result not recorded: `{}` isn't a week. Use a week number (1, 2…), quarterfinals, semifinals, \
+             finals, or tiebreaker1–3.",
+            week.trim()
+        );
+    };
     let winner = winning_team_tag.trim().to_uppercase();
     let loser = losing_team_tag.trim().to_uppercase();
     if winner == loser {
-        bail!("the winning and losing teams are the same");
+        bail!("Result not recorded: the winning and losing team tags are the same (`{winner}`).");
     }
     if !screenshot.content_type.as_deref().unwrap_or("").starts_with("image/") {
-        bail!("the screenshot must be an image");
+        bail!("Result not recorded: the screenshot must be an image (PNG, JPG…).");
     }
 
     let mut season = season::resolve(&data.google, &data.cfg, tournament.as_deref()).await?;
@@ -218,80 +229,92 @@ pub async fn reportmatch(
 
     let _guard = data.lock(&id).await;
 
-    // Playoffs first: is there a bracket match between these teams?
-    let playoff_target = match season.meta.playoff.as_ref().filter(|p| !p.seeds.is_empty()) {
-        Some(playoff) => {
+    // Find the match the report is for. Re-reporting a recorded result is an admin correction.
+    let mut playoff_target = None;
+    let mut regular_target = None;
+    let mut tiebreaker_tab = None;
+    let regular_needed = data.cfg.league.regular_best_of / 2 + 1;
+    let schedule = ScheduleTab::load(&data.google, &id, season.meta.match_rows).await?;
+    match stage {
+        Stage::Week(n) => {
+            let Some(w) = schedule.weeks.get(n - 1) else {
+                bail!("Result not recorded: the schedule has {} weeks, so there is no Week {n}.", schedule.weeks.len());
+            };
+            let Some(m) = w.matches.iter().find(|m| m.involves(&winner, &loser)) else {
+                let elsewhere: Vec<String> = schedule
+                    .weeks
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, w)| w.matches.iter().any(|m| m.involves(&winner, &loser)))
+                    .map(|(i, _)| format!("Week {}", i + 1))
+                    .collect();
+                let hint = if elsewhere.is_empty() {
+                    "They have no regular-season match.".to_string()
+                } else {
+                    format!("They play in {}.", elsewhere.join(", "))
+                };
+                bail!("Result not recorded: {winner} and {loser} don't play each other in Week {n}. {hint}");
+            };
+            if m.is_reported() && !admin {
+                bail!("Result not recorded: {winner} vs {loser} in Week {n} is already reported; ask an admin to correct it.");
+            }
+            check_series_score(regular_needed, "regular-season", winning_team_record, losing_team_record)?;
+            regular_target = Some((n - 1, m));
+        }
+        Stage::Playoff(round_matches) => {
+            let Some(playoff) = season.meta.playoff.as_ref().filter(|p| !p.seeds.is_empty()) else {
+                bail!("Result not recorded: the playoffs haven't been seeded yet.");
+            };
+            let Some(round) = (0..playoff.rounds.len()).find(|&r| playoff.bracket_size >> (r + 1) == round_matches)
+            else {
+                let names: Vec<&str> =
+                    playoff.rounds.iter().map(|r| r.name.split(" (").next().unwrap_or(&r.name)).collect();
+                bail!("Result not recorded: this bracket has no {stage}. Its rounds are {}.", names.join(", "));
+            };
             let bracket = BracketTab::load(&data.google, &id).await?;
             let mut results = bracket.results(playoff);
-            let pending = playoff.find_match(&winner, &loser, &results).map(|m| m.id.clone());
-            let reported = playoff
-                .matches
-                .iter()
-                .filter(|m| {
-                    results.get(&m.id).is_some_and(|r| {
-                        (r.winner == winner && r.loser == loser) || (r.winner == loser && r.loser == winner)
+            let found = playoff.matches.iter().filter(|m| m.round == round && !playoff.is_bye_match(m)).find(|m| {
+                let (a, b) = playoff.sides(m, &results);
+                let (Some(a), Some(b)) = (a.team(), b.team()) else { return false };
+                [a, b].iter().any(|t| t.eq_ignore_ascii_case(&winner)) && [a, b].iter().any(|t| t.eq_ignore_ascii_case(&loser))
+            });
+            let Some(m) = found else {
+                let next = playoff
+                    .next_match_for(&winner, &results)
+                    .filter(|(m, _)| {
+                        let (a, b) = playoff.sides(m, &results);
+                        [a.team(), b.team()].iter().flatten().any(|t| t.eq_ignore_ascii_case(&loser))
                     })
-                })
-                .max_by_key(|m| m.round)
-                .map(|m| m.id.clone());
-            match (pending, reported) {
-                (Some(mid), _) => Some((bracket, mid, results)),
-                (None, Some(mid)) if admin => {
-                    results.remove(&mid);
-                    Some((bracket, mid, results))
+                    .map(|(m, _)| format!(" Their match is in the {}.", playoff.rounds[m.round].name.split(" (").next().unwrap_or("")))
+                    .unwrap_or_default();
+                bail!("Result not recorded: {winner} and {loser} don't play each other in the {stage}.{next}");
+            };
+            if results.contains_key(&m.id) {
+                if !admin {
+                    bail!("Result not recorded: {winner} vs {loser} in the {stage} is already reported; ask an admin to correct it.");
                 }
-                (None, Some(_)) => bail!("this playoff match is already reported; ask an admin to correct it"),
-                (None, None) => None,
+                results.remove(&m.id);
             }
+            check_series_score(data.cfg.league.playoff_best_of / 2 + 1, "playoff", winning_team_record, losing_team_record)?;
+            playoff_target = Some((bracket, m.id.clone(), results));
         }
-        None => None,
-    };
-
-    let (needed, stage) = if playoff_target.is_some() {
-        (data.cfg.league.playoff_best_of / 2 + 1, "playoff")
-    } else {
-        (data.cfg.league.regular_best_of / 2 + 1, "regular-season")
-    };
-    if winning_team_record != needed || losing_team_record >= needed {
-        bail!(
-            "a best-of-{} {stage} series ends {needed}-0 to {needed}-{}; got {winning_team_record}-{losing_team_record}",
-            needed * 2 - 1,
-            needed - 1
-        );
+        Stage::Tiebreaker(n) => {
+            // Tiebreakers are usually one game; a regular-season series score is accepted too.
+            if !(winning_team_record == 1 && losing_team_record == 0) {
+                check_series_score(regular_needed, "tiebreaker", winning_team_record, losing_team_record)
+                    .map_err(|e| anyhow::anyhow!("{e} A single-game tiebreaker is reported as 1-0."))?;
+            }
+            let tab = tiebreakers::ensure_tab(&data.google, &id).await?;
+            if let Some(prev) = tiebreakers::recorded_winner(&data.google, &id, n).await? {
+                if !admin {
+                    bail!("Result not recorded: Tiebreaker {n} is already reported (won by {prev}); ask an admin to correct it.");
+                }
+            }
+            tiebreaker_tab = Some((tab, n));
+        }
     }
-
-    // Find the regular-season match if it isn't a playoff one.
-    let schedule = ScheduleTab::load(&data.google, &id, season.meta.match_rows).await?;
-    let regular_target = if playoff_target.is_none() {
-        let candidates: Vec<(usize, &crate::sheet::schedule_tab::MatchSlot)> = schedule
-            .weeks
-            .iter()
-            .enumerate()
-            .flat_map(|(w, week)| week.matches.iter().map(move |m| (w, m)))
-            .filter(|(_, m)| m.involves(&winner, &loser))
-            .collect();
-        if candidates.is_empty() {
-            bail!("{winner} and {loser} have no scheduled match");
-        }
-        match candidates.iter().find(|(_, m)| !m.is_reported()) {
-            Some(c) => Some(*c),
-            None if admin => candidates.last().copied(),
-            None => bail!("{winner} vs {loser} is already reported; ask an admin to correct it"),
-        }
-    } else {
-        None
-    };
-
     // Upload the screenshot.
-    let stage_label = match (&playoff_target, &regular_target) {
-        (Some((_, mid, _)), _) => {
-            let playoff = season.meta.playoff.as_ref().expect("playoff target implies bracket");
-            let m = playoff.matches.iter().find(|m| &m.id == mid).expect("match exists");
-            playoff.rounds[m.round].name.split(" (").next().unwrap_or("Playoffs").to_string()
-        }
-        (None, Some((w, _))) => format!("Week {}", w + 1),
-        _ => unreachable!("one target is always set"),
-    };
+    let stage_label = stage.to_string();
     let folder_id = match season.meta.screenshots_folder_id.clone() {
         Some(f) => f,
         None => {
@@ -337,6 +360,20 @@ pub async fn reportmatch(
                 date_label(date)
             ));
         }
+    } else if let Some((tab, n)) = tiebreaker_tab {
+        let result = TiebreakerResult {
+            winner: &winner,
+            loser: &loser,
+            score: format!("{winning_team_record}-{losing_team_record}"),
+            date: data.today().format("%-m/%-d/%Y").to_string(),
+            screenshot: &link,
+        };
+        data.google.batch_update(&id, vec![tiebreakers::result_request(tab, n, &result)]).await?;
+        follow_up.push(format!(
+            "Written to the **{}** tab. Tiebreakers don't reseed the playoffs by themselves: if this decides \
+             seeding, an admin reorders the tied teams on the Teams tab and runs /seedplayoffs.",
+            tiebreakers::TAB
+        ));
     } else if let Some((_, m)) = regular_target {
         let (left, right) = if m.left.eq_ignore_ascii_case(&winner) {
             (winning_team_record, losing_team_record)
@@ -372,4 +409,45 @@ pub async fn reportmatch(
     )
     .await;
     reply(ctx, format!("✅ Recorded {score}.\n{}", follow_up.join("\n"))).await
+}
+
+/// Rejects a score a series can't end with. `needed` is the wins needed (2 for best-of-3).
+fn check_series_score(needed: u32, stage: &str, winner_games: u32, loser_games: u32) -> anyhow::Result<()> {
+    if winner_games == needed && loser_games < needed {
+        return Ok(());
+    }
+    let possible: Vec<String> = (0..needed).map(|l| format!("{needed}-{l}")).collect();
+    let possible = match possible.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} or {last}", rest.join(", ")),
+        _ => possible.join(""),
+    };
+    bail!(
+        "Result not recorded: {winner_games}-{loser_games} isn't a possible score. A best-of-{} {stage} series \
+         ends {possible} (winning team's games first). Nothing was saved; run /reportmatch again with the right score.",
+        needed * 2 - 1
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::check_series_score;
+
+    #[test]
+    fn series_scores() {
+        for (w, l) in [(2, 0), (2, 1)] {
+            assert!(check_series_score(2, "regular-season", w, l).is_ok(), "{w}-{l}");
+        }
+        for (w, l) in [(3, 0), (1, 0), (2, 2), (0, 2), (1, 2)] {
+            assert!(check_series_score(2, "regular-season", w, l).is_err(), "{w}-{l}");
+        }
+        let e = check_series_score(2, "regular-season", 3, 0).unwrap_err().to_string();
+        assert_eq!(
+            e,
+            "Result not recorded: 3-0 isn't a possible score. A best-of-3 regular-season series ends 2-0 or 2-1 \
+             (winning team's games first). Nothing was saved; run /reportmatch again with the right score."
+        );
+        assert!(check_series_score(3, "playoff", 3, 2).is_ok());
+        let e = check_series_score(3, "playoff", 4, 1).unwrap_err().to_string();
+        assert!(e.contains("A best-of-5 playoff series ends 3-0, 3-1 or 3-2"), "{e}");
+    }
 }

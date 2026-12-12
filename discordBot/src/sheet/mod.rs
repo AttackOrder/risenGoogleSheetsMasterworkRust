@@ -4,6 +4,7 @@ pub mod bracket;
 pub mod schedule_tab;
 pub mod settings;
 pub mod teams;
+pub mod tiebreakers;
 
 use crate::google::sheets::a1_range;
 use crate::google::GoogleClient;
