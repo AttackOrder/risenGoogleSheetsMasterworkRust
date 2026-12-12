@@ -9,25 +9,28 @@ them clickable).
 ## 1. Before the first real season
 These need doing before the bot runs a live league.
 
-- [ ] **Do the live setup**: Google sign-in (service account + Shared Drive, or OAuth + My Drive), Discord app,
-  `config.toml` and `.env` ([[Setup Guide]]).
-- [ ] **Build and run the Docker image once.** It has never been built; Docker wasn't available
-  when the project was written ([[Docker and Deployment]]).
-- [ ] **Run `setup-template`** on Fall 2026 Unstoppable and check the template looks right
-  ([[Setup Template Command]]).
-- [ ] **Run a throwaway test season end to end** (`tournament_name:Test`). No code that talks to
-  Discord or Google has run yet. The riskiest parts are the sheet edits: inserting rows and week
-  columns, copying formatting, redrawing the bracket. The checklist is in [[Testing]].
-- [ ] **Try the op.gg autovetter on real rosters** and set `gm_cutoff_lp` for Mythical
-  ([[Autovetter]]). If op.gg shows bot checks, players go to manual review.
+- [x] **Do the live setup**: Google sign-in (OAuth + My Drive), Discord app, `config.toml` and
+  `.env` ([[Setup Guide]]).
+- [x] **Build and run the Docker image** (bot, backend and the `selenium` Chrome service)
+  ([[Docker and Deployment]]).
+- [x] **Run `setup-template`** and check the template looks right ([[Setup Template Command]]).
+- [ ] **Finish the throwaway test season end to end.** Done so far: `/newseason`, `/addteam`
+  (including adding rows to a full division), `/generatematches`. Still untested on a real sheet:
+  `/reportmatch` (including a correction), standings order, playoff seeding, bracket advancement
+  and the roster lock. The checklist is in [[Testing]].
+- [ ] **Run `/vet` from Discord on a real roster.** The op.gg vetter has been tested directly
+  against the backend, not yet through the bot ([[vet command]], [[Autovetter]]). If op.gg shows
+  bot checks, names stay purple for manual review.
+- [ ] **Set `gm_cutoff_lp`** in `config.toml` before a Mythical season; until then its rank cap is
+  "none" ([[Configuration]]).
 - [ ] **Add this season's major-event blackouts** (Worlds, MSI…) to `config.toml`
   ([[Calendar and Holidays]]).
 
 ## 2. Stubs to replace
 Each piece already has its slot in the code; only the inside is missing.
 
-- [x] **Real autovetter**: op.gg rank caps and game counts, manual review, overrides,
-  `/checkgrowth` ([[Autovetter]]).
+- [x] **Real autovetter**: op.gg rank caps and game counts, `/vet` for purple names, manual review,
+  overrides, per-season rank caps (`/setrankcap`), `/checkgrowth` ([[Autovetter]]).
 - [ ] **Riot tournament codes**: register a provider and tournament per season, then generate real
   codes. Today `DummyCodeProvider` returns `PLACEHOLDER-…` codes. The organizer already has a
   production key. Code: `discordBot/src/riot_codes.rs`. See [[Riot Tournament Codes]].
@@ -70,6 +73,9 @@ Behaviour that works but has edges worth knowing.
   edits to the same sheet ([[Docker and Deployment]]).
 - [ ] **No automated tests for the Discord and Google parts**: only the logic and parsing are
   covered ([[Testing]]).
+- [ ] **op.gg's past-season rank may be the final rank, not the peak.** Once op.gg moves to the
+  next season, the previous season's peak comes from its past-seasons table, which may show the
+  season's final rank instead ([[Autovetter]]).
 
 ## Related
 - [[Design Decisions]]: why things work the way they do

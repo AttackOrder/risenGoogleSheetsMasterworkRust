@@ -43,7 +43,7 @@ Footer  | Discord: …  | Playoffs begin | Rostered Player | Growth Clause | New
 ## Operations
 | Function | What it does |
 |---|---|
-| `ensure_free_row(group)` | makes sure the group has an empty row: inserts one after the group, or creates the group (copies the first group's header row and a team row's formatting) |
+| `ensure_free_row(group)` | makes sure the group has an empty row: inserts one after the group with the group's first team row's formatting (inserted rows don't inherit borders), or creates the group (copies the first group's header row and a team row's formatting) |
 | `free_row(group)` | first empty row of a group |
 | `new_team_requests` | writes a whole team row |
 | `player_cell_request` | writes one player cell (text, link, colour) |

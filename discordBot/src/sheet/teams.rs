@@ -313,15 +313,31 @@ impl TeamsTab {
     /// Makes sure `letter` has an empty team row, adding the group or a row if needed.
     /// Returns true when the sheet changed (reload before writing).
     pub async fn ensure_free_row(&self, client: &GoogleClient, spreadsheet_id: &str, letter: &str) -> Result<bool> {
+        match self.free_row_requests(letter)? {
+            Some(requests) => {
+                client.batch_update(spreadsheet_id, requests).await?;
+                Ok(true)
+            }
+            None => Ok(false),
+        }
+    }
+
+    /// The requests [`Self::ensure_free_row`] sends, or `None` if the group has a free row.
+    fn free_row_requests(&self, letter: &str) -> Result<Option<Vec<Value>>> {
         let mut requests = Vec::new();
         match self.groups.iter().find(|g| g.letter == letter) {
             Some(g) => {
                 let free = g.slot_rows.iter().any(|r| !self.teams.iter().any(|t| t.row == *r));
                 if free {
-                    return Ok(false);
+                    return Ok(None);
                 }
                 let after = g.slot_rows.last().copied().unwrap_or(g.header_row) + 1;
                 requests.push(insert_rows(self.sheet_id, after, 1));
+                // Inserted rows don't inherit borders (the thick column dividers), so copy the
+                // group's first team row's formatting; the new team's cells are written after.
+                if let Some(&first) = g.slot_rows.first() {
+                    requests.push(copy_paste(self.sheet_id, first, after, "PASTE_FORMAT"));
+                }
             }
             None => {
                 let Some(first) = self.groups.first() else {
@@ -341,8 +357,7 @@ impl TeamsTab {
                 }}));
             }
         }
-        client.batch_update(spreadsheet_id, requests).await?;
-        Ok(true)
+        Ok(Some(requests))
     }
 
     /// The first empty team row of a group.
@@ -599,6 +614,22 @@ mod tests {
     }
 
     #[test]
+    fn added_rows_copy_the_row_format() {
+        let mut tab = TeamsTab::parse(&grid(), "na").unwrap();
+        assert!(tab.free_row_requests("A").unwrap().is_none(), "row 5 is still free");
+        let mut second = tab.teams[0].clone();
+        second.row = 4;
+        tab.teams.push(second);
+        let reqs = tab.free_row_requests("A").unwrap().unwrap();
+        assert_eq!(reqs.len(), 2);
+        assert_eq!(reqs[0]["insertDimension"]["range"]["startIndex"], 5);
+        let copy = &reqs[1]["copyPaste"];
+        assert_eq!(copy["source"]["startRowIndex"], 3, "the group's first team row");
+        assert_eq!(copy["destination"]["startRowIndex"], 5);
+        assert_eq!(copy["pasteType"], "PASTE_FORMAT");
+    }
+
+    #[test]
     fn vetting_colours() {
         let purple = [(0xb4, 0xa7, 0xd6), (0x99, 0x00, 0xff), (0xd9, 0xd2, 0xe9), (0x8e, 0x7c, 0xc3)];
         for (r, g, b) in purple {
@@ -628,3 +659,4 @@ mod tests {
         assert_eq!(reqs[0]["moveDimension"]["destinationIndex"], 3);
     }
 }
+
