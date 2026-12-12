@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Cross-platform (Windows, macOS, Linux) account scraper using SeleniumBase UC mode
+Cross-platform (Windows, macOS, Linux) account scraper using SeleniumBase UC/CDP mode
 with AdGuard DNS ad-blocking.
 
 Reads a JSON request from stdin:
@@ -25,10 +25,13 @@ Outputs a single JSON object to stdout:
 from __future__ import annotations
 
 import contextlib
+import datetime
 import json
 import os
 import re
+import shutil
 import sys
+import tempfile
 import time
 import urllib.parse
 from typing import Any
@@ -72,6 +75,10 @@ RANK_EXTRACT_RE = re.compile(
 )
 OPGG_SOLO_RANK_RE = re.compile(
     rf"\nRanked Solo/Duo\n((?:{TIERS})(?: [1-4])?)\n([\d,]+) LP"
+)
+GRAPH_DD1_RE = re.compile(
+    r"#graphDD1.*?const\s+graphData\s*=\s*(\[.*?\]);\s*const\s+lpData\s*=\s*(\{.*?\});\s*const\s+rankData\s*=\s*(\{.*?\});",
+    re.DOTALL,
 )
 
 
@@ -125,7 +132,6 @@ def parse_log_tooltip_peak(tooltip_text: str) -> str | None:
     """Extracts the Ranked Solo/Duo peak rank from a League of Graphs badge tooltip."""
     if not tooltip_text:
         return None
-    # Stop before Ranked Flex / Ranked 5s / TFT sections so flex ranks cannot leak in.
     solo_section = re.split(
         r"Ranked\s+(?:Flex|5s|TFT)", tooltip_text, maxsplit=1, flags=re.IGNORECASE
     )[0]
@@ -135,11 +141,148 @@ def parse_log_tooltip_peak(tooltip_text: str) -> str | None:
     return clean_rank(m.group(1))
 
 
+def parse_log_badge_peaks(html: str, peak_seasons: list[int]) -> dict[int, str]:
+    """Extracts completed-season Solo/Duo peaks from League of Graphs season badges."""
+    from bs4 import BeautifulSoup
+
+    soup = BeautifulSoup(html, "html.parser")
+    peaks: dict[int, str] = {}
+    if not peak_seasons:
+        return peaks
+
+    for badge in soup.select(".lolg-bs__tags-inner .tag, .tag[tooltip], [tooltip]"):
+        tag_text = badge.get_text(" ", strip=True)
+        if not tag_text or len(tag_text) > 50:
+            continue
+        matched_year = None
+        for y in peak_seasons:
+            if re.search(rf"S{y}(?!\d)", tag_text):
+                matched_year = y
+                break
+        if matched_year is None:
+            continue
+
+        tooltip_raw = badge.get("tooltip") or ""
+        if not tooltip_raw:
+            tt = badge.select_one("tooltip")
+            if tt:
+                tooltip_raw = str(tt)
+        if not tooltip_raw:
+            tooltip_raw = (
+                badge.get("title")
+                or badge.get("data-tippy-content")
+                or badge.get("data-content")
+                or ""
+            )
+        if not tooltip_raw:
+            continue
+
+        tooltip_text = (
+            BeautifulSoup(str(tooltip_raw), "html.parser")
+            .get_text(separator="\n")
+            .strip()
+        )
+        peak = parse_log_tooltip_peak(tooltip_text)
+        if peak:
+            prev = peaks.get(matched_year)
+            if prev is None or rank_sort_key(peak) > rank_sort_key(prev):
+                peaks[matched_year] = peak
+    return peaks
+
+
+def parse_log_graph_peaks(html: str, peak_seasons: list[int]) -> dict[int, str]:
+    """
+    Extracts Soloqueue season peaks from League of Graphs' #graphDD1 ranking history.
+    Segments split by `null` values in `graphData` correspond to Riot's seasons (so early
+    January games before the season reset stay in the previous season's year).
+    """
+    if not peak_seasons:
+        return {}
+    m = GRAPH_DD1_RE.search(html)
+    if not m:
+        return {}
+    try:
+        graph_data = json.loads(m.group(1))
+        lp_data = json.loads(m.group(2))
+        rank_data = json.loads(m.group(3))
+    except Exception:
+        return {}
+
+    segments: list[list[int]] = []
+    current: list[int] = []
+    for pt in graph_data:
+        if not isinstance(pt, list) or len(pt) < 2:
+            continue
+        ts, val = pt[0], pt[1]
+        if val is None:
+            if current:
+                segments.append(current)
+                current = []
+        else:
+            current.append(int(ts))
+    if current:
+        segments.append(current)
+
+    peaks: dict[int, str] = {}
+    wanted = set(peak_seasons)
+    for seg in segments:
+        # Determine the season year from the segment's timestamps (excluding Jan 1-20 overlap).
+        years = [
+            datetime.datetime.fromtimestamp(ts / 1000.0, datetime.timezone.utc).year
+            for ts in seg
+        ]
+        # Most points in a season segment lie in that season's calendar year.
+        seg_year = max(set(years), key=years.count)
+        if seg_year not in wanted:
+            continue
+
+        for ts in seg:
+            ts_key = str(ts)
+            entry = rank_data.get(ts_key)
+            if not entry or entry.get("slug") == "all":
+                continue
+            tier_str = entry.get("tierRankString")
+            lp = lp_data.get(ts_key, 0)
+            cleaned = clean_rank(f"{tier_str} {lp} LP")
+            if not cleaned:
+                continue
+            prev = peaks.get(seg_year)
+            if prev is None or rank_sort_key(cleaned) > rank_sort_key(prev):
+                peaks[seg_year] = cleaned
+
+    return peaks
+
+
 def parse_log_current_rank(html: str) -> str | None:
     """Extracts current Soloqueue rank from League of Graphs profile HTML."""
     from bs4 import BeautifulSoup
 
     soup = BeautifulSoup(html, "html.parser")
+
+    # Modern League of Graphs layout: `.lolg-pr__tab` containing `.lolg-pr__queue` == "Soloqueue".
+    for tab in soup.select(".lolg-pr__tab"):
+        queue_el = tab.select_one(".lolg-pr__queue")
+        queue_text = queue_el.get_text(" ", strip=True) if queue_el else ""
+        if not re.search(r"\bSoloqueue\b|\bRanked Solo/Duo\b", queue_text, re.IGNORECASE):
+            continue
+        if re.search(r"\bFlex\b|\b5s\b|\bTFT\b", queue_text, re.IGNORECASE):
+            continue
+        text = tab.get_text(" ", strip=True)
+        if "unranked" in text.lower():
+            return None
+        parsed = clean_rank(text)
+        if parsed:
+            return parsed
+
+    # Header badge fallback: `Diamond IV (Soloqueue)`.
+    for badge in soup.select(".lolg-summoner-header__badge-queue"):
+        text = badge.get_text(" ", strip=True)
+        if re.search(r"\(Soloqueue\)", text, re.IGNORECASE):
+            parsed = clean_rank(text)
+            if parsed:
+                return parsed
+
+    # Legacy League of Graphs layout fallback.
     for box in soup.select(".mainRankingBoxText, .rankingBox, .best-league"):
         text = box.get_text(" ", strip=True)
         if not re.search(r"\bSoloqueue\b|\bRanked Solo/Duo\b", text, re.IGNORECASE):
@@ -160,6 +303,7 @@ def parse_log_current_rank(html: str) -> str | None:
         parsed = clean_rank(text)
         if parsed:
             return parsed
+
     return None
 
 
@@ -208,9 +352,7 @@ def is_challenge(title: str, text: str) -> bool:
     )
 
 
-def create_driver():
-    from seleniumbase import Driver
-
+def sb_kwargs() -> dict[str, Any]:
     kwargs: dict[str, Any] = {
         "uc": True,
         "chromium_arg": ADGUARD_ARGS,
@@ -222,54 +364,78 @@ def create_driver():
     headless_env = os.environ.get("SCRAPER_HEADLESS", "").strip().lower()
     if headless_env in ("1", "true", "yes"):
         kwargs["headless2"] = True
-    elif sys.platform.startswith("linux") and not os.environ.get("DISPLAY"):
-        # Inside Docker / headless Linux, UC mode needs Xvfb instead of headless Chrome.
+    elif sys.platform.startswith("linux") and not os.environ.get("DISPLAY") and shutil.which("xauth"):
         kwargs["xvfb"] = True
 
-    # Redirect any SeleniumBase stdout messages to stderr so stdout stays pure JSON.
-    with contextlib.redirect_stdout(sys.stderr):
-        driver = Driver(**kwargs)
+    return kwargs
+
+
+@contextlib.contextmanager
+def ensure_linux_display():
+    """Starts an Xvfb display on headless Linux if DISPLAY is unset and xauth is absent."""
+    disp = None
+    if sys.platform.startswith("linux") and not os.environ.get("DISPLAY") and not shutil.which("xauth"):
         try:
-            driver.set_window_size(1920, 1080)
-        except Exception:
-            pass
-    return driver
+            from sbvirtualdisplay import Display
 
-
-def open_and_wait_cf(driver, url: str, timeout: float = 20.0) -> tuple[str, str]:
-    """Opens URL with UC reconnect and waits for Cloudflare challenge to clear."""
-    with contextlib.redirect_stdout(sys.stderr):
-        if hasattr(driver, "uc_open_with_reconnect"):
-            driver.uc_open_with_reconnect(url, reconnect_time=4)
-        else:
-            driver.get(url)
-
-    deadline = time.monotonic() + timeout
-    clicked_captcha = False
-    while True:
-        title = driver.title or ""
-        try:
-            body = driver.execute_script(
-                "return document.body ? document.body.innerText : ''"
-            ) or ""
-        except Exception:
-            body = ""
-        if not is_challenge(title, body):
-            return title, body
-        if not clicked_captcha and hasattr(driver, "uc_gui_click_captcha"):
-            clicked_captcha = True
+            with contextlib.redirect_stdout(sys.stderr):
+                disp = Display(visible=0, size=(1920, 1080))
+                disp.start()
+        except Exception as exc:
+            disp = None
+            log(f"Warning: could not start sbvirtualdisplay: {exc}")
+    try:
+        yield
+    finally:
+        if disp is not None:
             try:
-                with contextlib.redirect_stdout(sys.stderr):
-                    driver.uc_gui_click_captcha()
+                disp.stop()
             except Exception:
                 pass
+
+
+def cdp_body_text(sb) -> str:
+    try:
+        val = sb.cdp.evaluate("document.body ? document.body.innerText : ''")
+        return val if isinstance(val, str) else ""
+    except Exception:
+        return ""
+
+
+def open_and_wait_cf(sb, url: str, timeout: float = 22.0) -> tuple[str, str]:
+    """Opens URL in SeleniumBase CDP mode and solves/waits for Cloudflare challenges."""
+    is_active = getattr(sb.driver, "is_cdp_mode_active", None)
+    if callable(is_active) and is_active():
+        sb.cdp.open(url)
+    else:
+        sb.activate_cdp_mode(url)
+    sb.sleep(2.0)
+
+    deadline = time.monotonic() + timeout
+    solved_once = False
+    while True:
+        try:
+            title = sb.cdp.get_title() or ""
+        except Exception:
+            title = ""
+        body = cdp_body_text(sb)
+        if not is_challenge(title, body):
+            return title, body
+        if not solved_once:
+            solved_once = True
+            try:
+                sb.cdp.solve_captcha()
+                sb.sleep(3.0)
+                continue
+            except Exception as exc:
+                log(f"Captcha solve attempt note: {exc}")
         if time.monotonic() >= deadline:
             return title, body
-        time.sleep(1.0)
+        sb.sleep(1.0)
 
 
 def fetch_leagueofgraphs(
-    driver,
+    sb,
     game_name: str,
     tag_line: str,
     region: str,
@@ -279,25 +445,19 @@ def fetch_leagueofgraphs(
     Returns (status, season_peaks, current_rank, error_message) where status is
     'ok', 'not_found', or 'failed'.
     """
-    from bs4 import BeautifulSoup
-    from selenium.webdriver.common.action_chains import ActionChains
-    from selenium.webdriver.common.by import By
-
     url_name = urllib.parse.quote(game_name.replace(" ", ""))
     url_tag = urllib.parse.quote(tag_line.replace(" ", ""))
     url = f"https://www.leagueofgraphs.com/summoner/{region.lower()}/{url_name}-{url_tag}"
     log(f"Opening League of Graphs: {url}")
 
-    title, body = open_and_wait_cf(driver, url, timeout=22.0)
+    title, body = open_and_wait_cf(sb, url, timeout=25.0)
     if is_challenge(title, body):
         return "failed", {}, None, "League of Graphs showed a Cloudflare challenge"
 
-    time.sleep(3.0)
+    sb.sleep(2.0)
+    body = cdp_body_text(sb) or body
     try:
-        body = driver.execute_script(
-            "return document.body ? document.body.innerText : ''"
-        ) or body
-        title = driver.title or title
+        title = sb.cdp.get_title() or title
     except Exception:
         pass
 
@@ -309,108 +469,43 @@ def fetch_leagueofgraphs(
     ):
         return "not_found", {}, None, "Summoner not found on League of Graphs"
 
-    current_rank = parse_log_current_rank(driver.page_source or "")
-    season_peaks: dict[int, str] = {}
+    html = sb.cdp.get_page_source() or ""
+    current_rank = parse_log_current_rank(html)
 
-    if peak_seasons:
-        xpath_parts = [f"contains(text(), 'S{y}')" for y in peak_seasons]
-        xpath = "//*[" + " or ".join(xpath_parts) + "]"
-        badge_candidates = driver.find_elements(By.XPATH, xpath)
-        seen_tags: set[str] = set()
-
-        for badge in badge_candidates:
-            try:
-                tag_text = (badge.text or "").strip()
-                if not tag_text or len(tag_text) > 40 or tag_text in seen_tags:
-                    continue
-
-                matched_year = None
-                for y in peak_seasons:
-                    if re.search(rf"S{y}(?!\d)", tag_text):
-                        matched_year = y
-                        break
-                if matched_year is None:
-                    continue
-
-                tooltip_text = ""
-                tooltip_attr_html = badge.get_attribute("tooltip")
-                if tooltip_attr_html:
-                    tooltip_text = (
-                        BeautifulSoup(tooltip_attr_html, "html.parser")
-                        .get_text(separator="\n")
-                        .strip()
-                    )
-
-                if not tooltip_text:
-                    try:
-                        tooltip_elem = badge.find_element(By.XPATH, ".//tooltip")
-                        tooltip_raw = tooltip_elem.get_attribute("innerHTML") or ""
-                        tooltip_text = (
-                            BeautifulSoup(tooltip_raw, "html.parser")
-                            .get_text(separator="\n")
-                            .strip()
-                        )
-                    except Exception:
-                        pass
-
-                if not tooltip_text:
-                    tooltip_attr = (
-                        badge.get_attribute("title")
-                        or badge.get_attribute("data-tippy-content")
-                        or badge.get_attribute("data-content")
-                    )
-                    if tooltip_attr:
-                        tooltip_text = tooltip_attr
-
-                if not tooltip_text:
-                    ActionChains(driver).move_to_element(badge).perform()
-                    time.sleep(0.5)
-                    tooltips = driver.find_elements(
-                        By.XPATH,
-                        "//*[contains(@class, 'tippy-content') or contains(@class, 'tooltip')]",
-                    )
-                    for tt in tooltips:
-                        if tt.is_displayed():
-                            tooltip_text = (tt.text or "").strip()
-                            break
-
-                if tooltip_text:
-                    seen_tags.add(tag_text)
-                    peak = parse_log_tooltip_peak(tooltip_text)
-                    if peak:
-                        prev = season_peaks.get(matched_year)
-                        if prev is None or rank_sort_key(peak) > rank_sort_key(prev):
-                            season_peaks[matched_year] = peak
-            except Exception as exc:
-                log(f"Warning: could not process badge: {exc}")
+    # Combine badge peaks (completed seasons like S2025) and #graphDD1 peaks (active
+    # seasons like 2026 before S2026 badge exists), taking the higher rank per season.
+    season_peaks = parse_log_badge_peaks(html, peak_seasons)
+    graph_peaks = parse_log_graph_peaks(html, peak_seasons)
+    for year, rank_str in graph_peaks.items():
+        prev = season_peaks.get(year)
+        if prev is None or rank_sort_key(rank_str) > rank_sort_key(prev):
+            season_peaks[year] = rank_str
 
     return "ok", season_peaks, current_rank, None
 
 
-def wait_opgg_condition(driver, url: str, pred, timeout: float = 20.0) -> tuple[str, str, bool]:
-    """Opens an op.gg URL and polls until `pred(text)` is true or timeout expires."""
-    title, body = open_and_wait_cf(driver, url, timeout=timeout)
+def wait_opgg_condition(sb, url: str, pred, timeout: float = 20.0) -> tuple[str, str, bool]:
+    """Opens an op.gg URL in CDP mode and polls until `pred(text)` is true or timeout expires."""
+    title, body = open_and_wait_cf(sb, url, timeout=timeout)
     if is_challenge(title, body):
         return title, body, False
 
     deadline = time.monotonic() + timeout
     while True:
         try:
-            title = driver.title or ""
-            body = driver.execute_script(
-                "return document.body ? document.body.innerText : ''"
-            ) or ""
+            title = sb.cdp.get_title() or ""
         except Exception:
-            title, body = "", ""
+            title = ""
+        body = cdp_body_text(sb)
         if pred(body):
             return title, body, True
         if time.monotonic() >= deadline:
             return title, body, False
-        time.sleep(0.5)
+        sb.sleep(0.5)
 
 
 def fetch_opgg_games(
-    driver,
+    sb,
     game_name: str,
     tag_line: str,
     region: str,
@@ -427,7 +522,7 @@ def fetch_opgg_games(
     def profile_ready(text: str) -> bool:
         return "Ranked Solo/Duo" in text or "No search results for" in text
 
-    title, body, ok = wait_opgg_condition(driver, profile_url, profile_ready)
+    title, body, ok = wait_opgg_condition(sb, profile_url, profile_ready)
     if not ok:
         if is_challenge(title, body):
             return "failed", {}, None, "op.gg showed a bot check instead of the page"
@@ -438,17 +533,19 @@ def fetch_opgg_games(
 
     # Press op.gg's Update button if available, then reload.
     try:
-        pressed = driver.execute_script(
-            "const b=[...document.querySelectorAll('button')]"
-            ".find(b=>b.innerText.trim()==='Update'&&!b.disabled);"
-            "if(b){b.click();return true}return false"
+        pressed = bool(
+            sb.cdp.evaluate(
+                "(() => { const b=[...document.querySelectorAll('button')]"
+                ".find(b=>b.innerText.trim()==='Update'&&!b.disabled);"
+                "if(b){b.click();return true}return false })()"
+            )
         )
     except Exception:
         pressed = False
 
     if pressed:
-        time.sleep(6.0)
-        title, body, ok = wait_opgg_condition(driver, profile_url, profile_ready)
+        sb.sleep(6.0)
+        title, body, ok = wait_opgg_condition(sb, profile_url, profile_ready)
         if not ok:
             return "failed", {}, None, "op.gg profile reload timed out after Update"
 
@@ -459,7 +556,7 @@ def fetch_opgg_games(
 
     champions_url = f"{profile_url}/champions?queue_type=SOLORANKED"
     title, body, ok = wait_opgg_condition(
-        driver, champions_url, lambda t: "Season 20" in t or "No matches recorded yet" in t
+        sb, champions_url, lambda t: "Season 20" in t or "No matches recorded yet" in t
     )
     if not ok:
         if is_challenge(title, body):
@@ -467,11 +564,14 @@ def fetch_opgg_games(
         return "failed", {}, fallback_current, "couldn't load op.gg Champions page"
 
     try:
-        options = driver.execute_script(
-            "const s=[...document.querySelectorAll('select')]"
-            ".find(s=>[...s.options].some(o=>/^Season 20/.test(o.text)));"
-            "return s?[...s.options].map(o=>[o.value,o.text]):[]"
-        ) or []
+        options = (
+            sb.cdp.evaluate(
+                "(() => { const s=[...document.querySelectorAll('select')]"
+                ".find(s=>[...s.options].some(o=>/^Season 20/.test(o.text)));"
+                "return s?[...s.options].map(o=>[o.value,o.text]):[] })()"
+            )
+            or []
+        )
     except Exception:
         options = []
 
@@ -485,7 +585,7 @@ def fetch_opgg_games(
         for sid in ids.get(year, []):
             season_url = f"{champions_url}&season_id={sid}"
             t_title, t_body, t_ok = wait_opgg_condition(
-                driver, season_url, lambda t: parse_opgg_season_games(t) is not None
+                sb, season_url, lambda t: parse_opgg_season_games(t) is not None
             )
             if not t_ok:
                 if is_challenge(t_title, t_body):
@@ -498,6 +598,8 @@ def fetch_opgg_games(
 
 
 def scrape_account(payload: dict[str, Any]) -> dict[str, Any]:
+    from seleniumbase import SB
+
     game_name = str(payload["game_name"])
     tag_line = str(payload["tag_line"])
     region = str(payload.get("region", "na"))
@@ -506,58 +608,64 @@ def scrape_account(payload: dict[str, Any]) -> dict[str, Any]:
 
     max_retries = 2
     last_error = "unknown error"
+    kwargs = sb_kwargs()
 
-    for attempt in range(max_retries):
-        driver = None
+    orig_cwd = os.getcwd()
+    with tempfile.TemporaryDirectory(prefix="risen_uc_") as tmpdir:
+        os.chdir(tmpdir)
         try:
-            driver = create_driver()
-
-            log_status, season_peaks, current_rank, log_err = fetch_leagueofgraphs(
-                driver, game_name, tag_line, region, peak_seasons
-            )
-            if log_status == "not_found":
-                return {"status": "not_found", "error": log_err}
-            if log_status != "ok":
-                last_error = log_err or "League of Graphs scrape failed"
-                if attempt < max_retries - 1:
-                    log(f"Retrying after League of Graphs error: {last_error}")
-                    continue
-                return {"status": "failed", "error": last_error}
-
-            games: dict[int, int] = {}
-            if game_seasons:
-                opgg_status, games, opgg_current, opgg_err = fetch_opgg_games(
-                    driver, game_name, tag_line, region, game_seasons
-                )
-                if opgg_status == "not_found":
-                    return {"status": "not_found", "error": opgg_err}
-                if opgg_status != "ok":
-                    last_error = opgg_err or "op.gg scrape failed"
-                    if attempt < max_retries - 1:
-                        log(f"Retrying after op.gg error: {last_error}")
-                        continue
-                    return {"status": "failed", "error": last_error}
-                if current_rank is None:
-                    current_rank = opgg_current
-
-            return {
-                "status": "ok",
-                "current": current_rank,
-                "season_peaks": {str(k): v for k, v in season_peaks.items()},
-                "games": {str(k): v for k, v in games.items()},
-            }
-        except Exception as exc:
-            last_error = f"browser error: {exc}"
-            log(f"Attempt {attempt + 1} failed: {last_error}")
-            if attempt >= max_retries - 1:
-                return {"status": "failed", "error": last_error}
-        finally:
-            if driver is not None:
+            for attempt in range(max_retries):
                 try:
-                    driver.quit()
-                except Exception:
-                    pass
-        time.sleep(2.0)
+                    with contextlib.redirect_stdout(sys.stderr):
+                        with ensure_linux_display():
+                            with SB(**kwargs) as sb:
+                                try:
+                                    sb.driver.set_window_size(1920, 1080)
+                                except Exception:
+                                    pass
+
+                                log_status, season_peaks, current_rank, log_err = fetch_leagueofgraphs(
+                                    sb, game_name, tag_line, region, peak_seasons
+                                )
+                                if log_status == "not_found":
+                                    return {"status": "not_found", "error": log_err}
+                                if log_status != "ok":
+                                    last_error = log_err or "League of Graphs scrape failed"
+                                    if attempt < max_retries - 1:
+                                        log(f"Retrying after League of Graphs error: {last_error}")
+                                        continue
+                                    return {"status": "failed", "error": last_error}
+
+                                games: dict[int, int] = {}
+                                if game_seasons:
+                                    opgg_status, games, opgg_current, opgg_err = fetch_opgg_games(
+                                        sb, game_name, tag_line, region, game_seasons
+                                    )
+                                    if opgg_status == "not_found":
+                                        return {"status": "not_found", "error": opgg_err}
+                                    if opgg_status != "ok":
+                                        last_error = opgg_err or "op.gg scrape failed"
+                                        if attempt < max_retries - 1:
+                                            log(f"Retrying after op.gg error: {last_error}")
+                                            continue
+                                        return {"status": "failed", "error": last_error}
+                                    if current_rank is None:
+                                        current_rank = opgg_current
+
+                                return {
+                                    "status": "ok",
+                                    "current": current_rank,
+                                    "season_peaks": {str(k): v for k, v in season_peaks.items()},
+                                    "games": {str(k): v for k, v in games.items()},
+                                }
+                except Exception as exc:
+                    last_error = f"browser error: {exc}"
+                    log(f"Attempt {attempt + 1} failed: {last_error}")
+                    if attempt >= max_retries - 1:
+                        return {"status": "failed", "error": last_error}
+                time.sleep(2.0)
+        finally:
+            os.chdir(orig_cwd)
 
     return {"status": "failed", "error": last_error}
 

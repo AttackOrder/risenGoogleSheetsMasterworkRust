@@ -9,7 +9,7 @@ RUN cargo build --release --locked -p risen-bot -p risen-backend
 
 FROM debian:bookworm-slim
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates python3 python3-venv chromium chromium-driver xvfb \
+    && apt-get install -y --no-install-recommends ca-certificates python3 python3-venv python3-tk chromium chromium-driver xvfb xauth \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --create-home --uid 10001 risen
 COPY serverBackend/requirements.txt /tmp/requirements.txt
