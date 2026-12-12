@@ -63,7 +63,7 @@ See [[Calendar and Holidays]] for the built-in list.
 Rules sent to the [[Autovetter]]. Defaults shown.
 | Key | Meaning |
 |---|---|
-| `split_year` (2027) | split being vetted: peak rank from the year before, games from (year−2)+(year−1) or (year−1)+year |
+| `split_year` (2027) | split being vetted: peak ranks from the two years before, games from those same two years |
 | `min_total_games` (200) | solo queue games needed in two seasons combined |
 | `min_season_games` (150) | solo queue games needed in one of them |
 | `gm_cutoff_lp` (unset) | Master LP of the Grandmaster cutoff; sheets whose cap is `GM cutoff` allow up to one LP below it |

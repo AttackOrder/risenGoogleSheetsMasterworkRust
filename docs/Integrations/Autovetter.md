@@ -5,21 +5,22 @@ tags: [integration]
 
 Decides whether each player is eligible. Lives in the [[Server Backend]]
 (`serverBackend/src/autovetter.rs`); the [[Discord Bot]] calls it through `vetter_client.rs`.
-It reads **op.gg only** (solo queue), in a Chromium browser driven over WebDriver: the
-`selenium` service in `docker-compose.yml` ([[Docker and Deployment]]).
+Solo queue only: ranks come from **League of Graphs**, game counts from **op.gg**. The Rust code
+doesn't scrape; it runs a Python script (`serverBackend/scraper/scrape_account.py`) that drives
+the browser.
 
 ## The rules
 The bot sends the rules with every request: the season's rank cap from its sheet, the rest from
 `[vetting]` in `config.toml` ([[Configuration]]). With `split_year = 2027`:
 
-1. **Rank.** Each account's counted rank is its **2026 peak** or its **current rank**, whichever
-   is higher. The account with the highest counted rank is the player's **highest account**
+1. **Rank.** Each account's counted rank is the highest of its **2025 peak**, **2026 peak** and
+   **current rank**. The account with the highest counted rank is the player's **highest account**
    (ties go to the account listed first). Its rank must be **at or below the tournament's cap**,
    or the player is denied.
-2. **Games.** On the highest account only: **200 solo queue games in 2025+2026 or in
-   2026+2027**, with **150 in one of those two seasons**. If another of the player's
+2. **Games.** On the highest account only: **200 solo queue games in 2025+2026**,
+   with **150 in one of those two seasons**. If another of the player's
    accounts has more games, the reply says so; those games still don't count.
-3. **Not found.** An account op.gg doesn't know is denied ("check the Riot ID").
+3. **Not found.** An account the sites don't know is denied ("check the Riot ID").
 4. **Couldn't check.** A bot check, timeout or unexpected page puts the player on
    **manual review** (🔍): nothing changes, and the log channel says which player and why.
 
@@ -47,16 +48,10 @@ Defaults in `config.toml`:
 Only an explicit `none` vets without a cap: the reply and the log channel say so (⚠️), and
 `/checkgrowth` refuses to run.
 
-### Where the ranks come from
-- **Peak:** while 2026 is op.gg's current season, its "Top tier" for the season. After op.gg
-  rolls over to 2027, the 2026 row of the past-seasons table; op.gg may show the season's final
-  rank there rather than its peak, so the reply calls it "op.gg's 2026 season rank".
-- The current season is read from the profile's "S2026 play style" line. If op.gg shows a peak
-  but no such line, the vetter can't tell which season the peak is from, so the player goes to
-  **manual review** instead of being judged on the current rank alone.
-- **Games:** the Champions page filtered to Ranked Solo/Duo, one season at a time (splits of a
-  season are added together). A season op.gg doesn't list yet counts as 0.
-- Before reading, the vetter presses op.gg's **Update** button when it's available.
+### Where the numbers come from
+- **Peaks and current rank:** League of Graphs, for the two seasons before `split_year`.
+- **Games:** op.gg's Champions page filtered to Ranked Solo/Duo, one season at a time (splits of a
+  season are added together).
 
 ## Overrides
 After an admin has checked a held or denied player by hand, they can make the change anyway with
@@ -78,15 +73,14 @@ A cell whose player changed while the check ran is left alone (the log says so).
 - Results are cached per account for 24 hours (`VET_CACHE_HOURS`), so a retry is quick.
 - The bot posts "⏳ Checking N players…" before it starts, and waits up to 14 minutes.
 
-The browser is an ordinary automated Chromium; nothing hides that it's automated. Ad and tracker
-domains are blocked so pages load faster. If op.gg starts showing bot checks, players go to
-manual review rather than being denied.
+The script uses SeleniumBase's UC mode, which hides that the browser is automated and tries to get
+past bot checks. A player who can't be checked goes to manual review rather than being denied.
 
 ## Backend settings
 | Variable | Default | |
 |---|---|---|
-| `VETTER` | `opgg` | `stub` approves everyone without a browser (testing) |
-| `WEBDRIVER_URL` | `http://localhost:4444` | the Selenium server; `http://selenium:4444` in Docker |
+| `VETTER` | `uc` | `uc` (or its old name `opgg`) checks players; `stub` approves everyone without a browser (testing) |
+| `PYTHON_BIN`, `SCRAPER_SCRIPT` | (found automatically) | the Python to use and the path to `scrape_account.py` |
 | `REGION` | `na` | op.gg region |
 | `VET_CACHE_HOURS` | `24` | |
 | `VET_PLAYER_PAUSE_SECS` | `3` | |
@@ -103,8 +97,7 @@ manual review rather than being denied.
 
 Types are defined in the [[Shared Crate]] (`shared/src/vetting.rs`, ranks in `shared/src/rank.rs`).
 The rule logic is the pure function `judge` in `autovetter.rs`, with tests for each rule; the
-op.gg page reading is in `opgg_page.rs` (tested on saved page text) and the browser in
-`opgg_scraper.rs`.
+page reading and the browser are in `scrape_account.py`, which `uc_scraper.rs` runs.
 
 ## Where it's called
 | Command | Vets | Denied | Manual review |

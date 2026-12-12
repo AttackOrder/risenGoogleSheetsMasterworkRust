@@ -12,8 +12,8 @@ a weekly schedule, a playoff bracket, tournament codes and a growth-clause track
 | `docs/` | | Obsidian vault documenting every part of the project |
 
 `/vet` sends the purple (not yet vetted) names `/addteam` writes to the backend's autovetter,
-and `/replacemember` and `/subin` vet the new player before changing a roster. The autovetter checks **op.gg** (solo queue rank caps and game counts) in a Chromium browser run by
-the `selenium` Docker service; see [docs/Integrations/Autovetter.md](docs/Integrations/Autovetter.md).
+and `/replacemember` and `/subin` vet the new player before changing a roster. The autovetter checks solo queue
+ranks (League of Graphs) and game counts (op.gg) with a Python script the backend runs; see [docs/Integrations/Autovetter.md](docs/Integrations/Autovetter.md).
 Each season's rank cap is stored in its sheet (hidden Bot Settings tab); defaults per tournament
 and the game minimums are under `[vetting]` in `config.toml`.
 Tournament codes are **placeholders** until the Riot API is connected (`discordBot/src/riot_codes.rs`).
@@ -119,6 +119,6 @@ cargo clippy --workspace --all-targets
 ```
 
 Swapping in the real pieces later:
-- **Autovetter**: runs on op.gg by default; `VETTER=stub` on the backend approves everyone (testing without a browser).
+- **Autovetter**: checks League of Graphs and op.gg by default; `VETTER=stub` on the backend approves everyone (testing without a browser).
 - **Riot tournament codes**: implement `CodeProvider` in `discordBot/src/riot_codes.rs` (the steps are in its doc comment) and use it in `discordBot/src/commands/mod.rs`.
 - **Riot result callback**: `POST /riot/callback` on the backend currently only logs the body.

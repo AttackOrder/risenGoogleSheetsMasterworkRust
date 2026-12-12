@@ -21,8 +21,7 @@ These need doing before the bot runs a live league.
   ([[Docker and Deployment]]).
 - [ ] **Move to the Mac mini** if that's where it will run: copy the repository with
   `config.toml`, `.env` and `secrets/` (they aren't in git), then follow "Running on a Mac mini"
-  in the [[Setup Guide]]. The browser is now `selenium/standalone-chromium`, which runs on Apple
-  Silicon.
+  in the [[Setup Guide]].
 - [ ] **Set the rank cap on the current season** with `/setrankcap`. It was made before seasons
   stored their cap, and vetting is now refused for a season without one ([[Autovetter]]).
 - [ ] **Finish the throwaway test season end to end.** Done so far: `/newseason`, `/addteam`
@@ -95,12 +94,6 @@ Behaviour that works but has edges worth knowing.
 - [ ] **op.gg's past-season rank may be the final rank, not the peak.** Once op.gg moves to the
   next season, the previous season's peak comes from its past-seasons table, which may show the
   season's final rank instead ([[Autovetter]]).
-
-## 5. Code cleanup
-- [ ] **Unused growth-clause branch** in `/replacemember` and `/subin` (`replace_slot` in
-  `captain.rs`): first-time vetting never returns `growth_clause`, so the Growth Clause colour and
-  GC Tracker row there never happen. Remove it, or decide that a new player over the cap may join
-  under the growth clause ([[GC Tracker Tab]]).
 
 ## Related
 - [[Design Decisions]]: why things work the way they do

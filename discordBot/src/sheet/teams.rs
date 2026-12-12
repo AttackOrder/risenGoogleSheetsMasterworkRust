@@ -97,11 +97,6 @@ pub struct TeamRow {
     pub group: String,
     pub name: String,
     pub tag: String,
-    #[allow(dead_code)]
-    pub wins: u32,
-    #[allow(dead_code)]
-    pub losses: u32,
-    #[allow(dead_code)]
     pub manager: String,
     pub manager_id: Option<u64>,
     pub players: Vec<PlayerCell>,
@@ -241,8 +236,6 @@ impl TeamsTab {
                 group: group.letter.clone(),
                 name,
                 tag: grid.text(r, cols.tag).to_string(),
-                wins: grid.text(r, cols.wins).parse().unwrap_or(0),
-                losses: grid.text(r, cols.losses).parse().unwrap_or(0),
                 manager: grid.text(r, cols.manager).to_string(),
                 manager_id: cols.manager_id.and_then(|c| grid.text(r, c).parse().ok()),
                 players,
@@ -563,7 +556,6 @@ fn copy_paste(sheet_id: i64, from_row: usize, to_row: usize, paste_type: &str) -
 /// Teams tabs laid out like the template, for tests elsewhere in the crate.
 #[cfg(test)]
 pub mod sample {
-    use super::TAB;
     use crate::google::sheets::{CellView, Color, Grid, SheetProps};
 
     fn cell(text: &str) -> CellView {
@@ -599,7 +591,7 @@ pub mod sample {
         rows.push(vec![cell("Discord:"), cell(""), cell(""), cell(""), cell(""), cell("Playoffs begin")]);
         rows.push(vec![cell(""); 6]);
         let row_count = rows.len();
-        Grid { props: SheetProps { sheet_id: 7, title: TAB.into(), row_count, col_count: 17 }, rows }
+        Grid { props: SheetProps { sheet_id: 7, row_count, col_count: 17 }, rows }
     }
 }
 
@@ -634,7 +626,7 @@ mod tests {
         rostered.bg = Some(Color::rgb(1, 2, 3));
         legend.push(rostered);
         Grid {
-            props: SheetProps { sheet_id: 7, title: TAB.into(), row_count: 20, col_count: 17 },
+            props: SheetProps { sheet_id: 7, row_count: 20, col_count: 17 },
             rows: vec![
                 header.iter().map(|h| cell(h)).collect(),
                 vec![],
@@ -654,6 +646,7 @@ mod tests {
         let tab = TeamsTab::parse(&grid(), "na").unwrap();
         assert_eq!(tab.header_row, 0);
         assert_eq!(tab.cols.tag, 1);
+        assert_eq!((tab.cols.wins, tab.cols.losses), (2, 3));
         assert_eq!(tab.cols.players[3], 8);
         assert_eq!(tab.cols.manager_id, Some(16));
         assert_eq!(tab.groups.len(), 1);
@@ -663,7 +656,6 @@ mod tests {
         assert_eq!(tab.free_row("A"), Some(4));
         let t = &tab.teams[0];
         assert_eq!(t.tag, "GGS");
-        assert_eq!(t.wins, 7);
         assert_eq!(t.manager_id, Some(123456789012345678));
         assert_eq!(t.players[0].accounts.len(), 2);
         assert_eq!(t.players[1].accounts[0].to_string(), "guo#1303");

@@ -176,12 +176,9 @@ The log shows `logged in as … commands registered in guild …`. More in
 [[Docker and Deployment]].
 
 ### Without Docker (Windows, macOS or Linux)
-Set `[backend] url = "http://localhost:8080"`. The backend needs a browser over WebDriver for
-vetting; the easiest is still the Chromium container:
-```bash
-docker run -d -p 4444:4444 --shm-size 2g selenium/standalone-chromium
-```
-(or set `VETTER=stub` to approve everyone while testing). Then use two terminals. Windows:
+Set `[backend] url = "http://localhost:8080"`. Set `VETTER=stub` on the backend to approve
+everyone while testing; real vetting runs a Python script ([[Autovetter]]). Use two terminals.
+Windows:
 ```powershell
 $env:VET_API_KEY = "<same key>"; cargo run --release -p risen-backend
 ```
@@ -212,8 +209,8 @@ curl -X POST http://localhost:8080/vet -H 'Content-Type: application/json' \
 ```
 
 ### Running on a Mac mini
-Everything runs on Apple Silicon (M-series) and Intel Macs: the bot's image builds for the Mac's
-own chip, and the browser image (`selenium/standalone-chromium`) is made for both. For a bot
+Everything runs on Apple Silicon (M-series) and Intel Macs: the image builds for the Mac's
+own chip. For a bot
 that stays up:
 - **Docker Desktop** → Settings → General → **Start Docker Desktop when you sign in**. The
   containers restart on their own (`restart: unless-stopped`).

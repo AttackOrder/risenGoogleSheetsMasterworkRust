@@ -78,16 +78,6 @@ pub fn multisearch_url(accounts: &[RiotId], region: &str) -> String {
     format!("https://op.gg/lol/multisearch/{}?summoners={}", region.to_lowercase(), list.join("%2C"))
 }
 
-/// A single-account profile link.
-pub fn profile_url(account: &RiotId, region: &str) -> String {
-    format!(
-        "https://op.gg/lol/summoners/{}/{}-{}",
-        region.to_lowercase(),
-        utf8_percent_encode(&account.game_name, URL_SAFE),
-        utf8_percent_encode(&account.tag_line, URL_SAFE)
-    )
-}
-
 fn normalize_text(input: &str) -> String {
     input
         .chars()
@@ -288,6 +278,5 @@ mod tests {
         let url = multisearch_url(&accounts, "na");
         assert_eq!(url, "https://op.gg/lol/multisearch/na?summoners=Hide%20on%20matcha%23OwO%2Cguo%231303");
         assert_eq!(parse_player_input(&url, "na").unwrap(), accounts);
-        assert_eq!(profile_url(&accounts[0], "na"), "https://op.gg/lol/summoners/na/Hide%20on%20matcha-OwO");
     }
 }

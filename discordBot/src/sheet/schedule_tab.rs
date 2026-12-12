@@ -59,11 +59,7 @@ impl MatchSlot {
 
 #[derive(Debug, Clone)]
 pub struct Week {
-    #[allow(dead_code)]
-    pub number: usize,
     pub col: usize,
-    #[allow(dead_code)]
-    pub date_text: String,
     pub matches: Vec<MatchSlot>,
 }
 
@@ -117,18 +113,16 @@ impl ScheduleTab {
     pub fn parse(grid: &Grid, match_rows_hint: Option<usize>) -> Result<Self> {
         let (label_row, cols) = (0..grid.row_len())
             .find_map(|r| {
-                let cols: Vec<(usize, usize)> = grid.rows[r]
+                let cols: Vec<usize> = grid.rows[r]
                     .iter()
                     .enumerate()
-                    .filter_map(|(c, cell)| {
-                        WEEK_RE.captures(cell.text.trim()).map(|m| (c, m[1].parse().unwrap_or(0)))
-                    })
+                    .filter_map(|(c, cell)| WEEK_RE.is_match(cell.text.trim()).then_some(c))
                     .collect();
                 (!cols.is_empty()).then_some((r, cols))
             })
             .context("the Weekly Schedule tab has no `Week 1` cell")?;
-        let first_col = cols[0].0;
-        let stride = cols.get(1).map(|c| c.0 - first_col).unwrap_or(5);
+        let first_col = cols[0];
+        let stride = cols.get(1).map(|c| c - first_col).unwrap_or(5);
         let match_start = label_row + 2;
         let match_rows = match_rows_hint.unwrap_or_else(|| {
             // Match rows end at the first note sentence under the first week, or at a row
@@ -146,17 +140,15 @@ impl ScheduleTab {
         let match_cells = |offsets: &'static [usize]| {
             let rows = match_start..match_start + match_rows;
             cols.iter()
-                .flat_map(move |&(col, _)| rows.clone().flat_map(move |r| offsets.iter().map(move |o| (r, col + o))))
+                .flat_map(move |&col| rows.clone().flat_map(move |r| offsets.iter().map(move |o| (r, col + o))))
                 .map(|(r, c)| grid.cell(r, c).bg)
         };
         let team_bg = usual_color(match_cells(&[0, 3]), Color::rgb(0xd9, 0xea, 0xd3));
         let score_bg = usual_color(match_cells(&[1, 2]), Color::rgb(0xff, 0xff, 0xff));
         let weeks = cols
             .iter()
-            .map(|&(col, number)| Week {
-                number,
+            .map(|&col| Week {
                 col,
-                date_text: grid.text(label_row + 1, col).to_string(),
                 matches: (0..match_rows)
                     .map(|i| {
                         let row = match_start + i;
@@ -384,7 +376,7 @@ mod tests {
     #[test]
     fn parses_fall_2026_layout() {
         let grid = Grid {
-            props: SheetProps { sheet_id: 1, title: TAB.into(), row_count: 10, col_count: 36 },
+            props: SheetProps { sheet_id: 1, row_count: 10, col_count: 36 },
             rows: vec![
                 row(&[".."]),
                 row(&["", "Week 1", "", "", "", "", "Week 2"]),
@@ -411,7 +403,7 @@ mod tests {
         assert_eq!(tab.stride, 5);
         assert_eq!(tab.match_rows, 2);
         assert_eq!(tab.weeks.len(), 2);
-        assert_eq!(tab.weeks[1].date_text, "September 19");
+        assert_eq!(template.text(tab.label_row + 1, tab.weeks[1].col), "September 19");
         assert!(!tab.weeks[1].matches[0].is_reported());
         let results = tab.results();
         assert_eq!(results.len(), 3);
@@ -440,7 +432,7 @@ mod tests {
                       cell("K", green), cell("", white), cell("", white), cell("L", green)];
         let frame: Vec<CellView> = (0..10).map(|_| cell("", black)).collect();
         let grid = Grid {
-            props: SheetProps { sheet_id: 4, title: TAB.into(), row_count: 8, col_count: 11 },
+            props: SheetProps { sheet_id: 4, row_count: 8, col_count: 11 },
             rows: vec![row(&[""]), header, dates, m1, m2, m3, frame],
         };
         let tab = ScheduleTab::parse(&grid, None).unwrap();

@@ -20,7 +20,6 @@ see "Running on a Mac mini" in the [[Setup Guide]].
 | Service | Command | Needs |
 |---|---|---|
 | `backend` | `risen-backend` | `VET_API_KEY` from `.env`; port 8080 published; vetting settings ([[Autovetter]]) |
-| `selenium` | `selenium/standalone-chromium` | Chromium for the autovetter, one session at a time; made for Intel/AMD and ARM (`standalone-chrome` has no ARM build, so it fails on Apple Silicon); uncomment port 7900 to watch it in a browser (password `secret`) |
 | `bot` | `risen-bot` | `DISCORD_TOKEN`, `VET_API_KEY`; mounts `config.toml` read-only and `secrets/` writable (so `google-login` can save its sign-in) |
 
 The bot reaches the backend at `http://backend:8080` inside the compose network. Publishing port

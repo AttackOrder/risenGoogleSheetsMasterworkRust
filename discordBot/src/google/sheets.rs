@@ -75,8 +75,6 @@ impl CellView {
 #[derive(Debug, Clone)]
 pub struct SheetProps {
     pub sheet_id: i64,
-    #[allow(dead_code)]
-    pub title: String,
     pub row_count: usize,
     pub col_count: usize,
 }
@@ -382,7 +380,6 @@ fn is_repeatable(request: &Value) -> bool {
 fn parse_props(p: &Value) -> SheetProps {
     SheetProps {
         sheet_id: p["sheetId"].as_i64().unwrap_or(0),
-        title: p["title"].as_str().unwrap_or_default().to_string(),
         row_count: p["gridProperties"]["rowCount"].as_u64().unwrap_or(0) as usize,
         col_count: p["gridProperties"]["columnCount"].as_u64().unwrap_or(0) as usize,
     }

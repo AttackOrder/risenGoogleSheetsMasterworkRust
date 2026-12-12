@@ -8,8 +8,8 @@ Two pieces are deliberately left as stubs (below). The [[Autovetter]] is real.
 ## 1. Changing the autovetter
 `serverBackend/src/autovetter.rs`. The rules live in the pure function `judge`; add a rule there
 with a test. Another data source (e.g. a different site) implements `AccountSource` and is
-swapped in for `OpggScraper` in `serverBackend/src/main.rs`. If op.gg changes its page text,
-fix the parsers in `opgg_page.rs` and update their test fixtures.
+swapped in for `UcScraper` in `serverBackend/src/main.rs`. Page parsing is in
+`serverBackend/scraper/scrape_account.py`.
 
 ## 2. Real tournament codes
 `discordBot/src/riot_codes.rs` ([[Riot Tournament Codes]]): implement `CodeProvider` with Riot's

@@ -178,7 +178,7 @@ mod tests {
         // A streamed match highlighted black must not be mistaken for the frame.
         rows[5] = vec![text(""), text(""), CellView { text: "TF 3-2 RFO".into(), ..black() }];
         rows[15] = vec![black(), black(), black(), black(), black(), black()];
-        let grid = Grid { props: SheetProps { sheet_id: 3, title: TAB.into(), row_count: 16, col_count: 6 }, rows };
+        let grid = Grid { props: SheetProps { sheet_id: 3, row_count: 16, col_count: 6 }, rows };
         let tab = BracketTab::parse(grid).unwrap();
         assert_eq!((tab.label_row, tab.qual_col, tab.first_round_col), (1, 1, 2));
         assert_eq!(tab.round_cols, 3);

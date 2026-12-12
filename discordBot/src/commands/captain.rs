@@ -10,7 +10,6 @@ use crate::season;
 use crate::sheet::bracket::BracketTab;
 use crate::sheet::schedule_tab::ScheduleTab;
 use crate::sheet::teams::{Slot, TeamsTab};
-use crate::sheet;
 use anyhow::{bail, Context as _};
 use poise::serenity_prelude as serenity;
 use risen_shared::{opgg, RiotId};
@@ -97,8 +96,8 @@ async fn replace_slot(
     // Checked now to fail fast, and again under the lock after vetting (which takes minutes).
     roster_conflicts(&tc.teams, &team.tag, slot, &accounts)?;
 
-    let (growth_clause, peak_rank, vet_text) = if overridden {
-        (false, None, "⚠️ Vetting skipped: changed with `override`.".to_string())
+    let vet_text = if overridden {
+        "⚠️ Vetting skipped: changed with `override`.".to_string()
     } else {
         let vetting = vet_players(ctx, season, vec![(slot.label(), accounts.clone())], false).await?;
         match vetting.status() {
@@ -120,8 +119,7 @@ async fn replace_slot(
                 return reply(ctx, text).await;
             }
         }
-        let v = vetting.resp.players.first().context("the autovetter returned no verdict")?;
-        (v.growth_clause, v.peak_rank.clone(), vetting.lines())
+        vetting.lines()
     };
 
     let _guard = data.lock(&season.spreadsheet_id).await;
@@ -131,8 +129,7 @@ async fn replace_slot(
     let vacate = roster_conflicts(&teams, &team.tag, slot, &accounts)
         .map_err(|e| anyhow::anyhow!("{e:#}. The roster changed while the player was being vetted; nothing was written."))?;
     let previous = team.players[slot.index()].text.clone();
-    let color = if growth_clause { teams.legend.growth } else { teams.legend.new_player };
-    let mut requests = vec![teams.player_cell_request(team.row, slot, &accounts, color, &region)];
+    let mut requests = vec![teams.player_cell_request(team.row, slot, &accounts, teams.legend.new_player, &region)];
     if let Some(bench) = vacate {
         requests.push(teams.player_cell_request(team.row, bench, &[], teams.legend.rostered, &region));
     }
@@ -143,18 +140,6 @@ async fn replace_slot(
         requests.extend(teams.opgg_request(team.row, &starters, &region));
     }
     data.google.batch_update(&season.spreadsheet_id, requests).await?;
-    if growth_clause {
-        sheet::append_gc_row(
-            &data.google,
-            &season.spreadsheet_id,
-            &accounts[0].to_string(),
-            peak_rank.as_deref().unwrap_or(""),
-            &team.name,
-            &team.tag,
-            &data.today().format("%-m/%-d/%Y").to_string(),
-        )
-        .await?;
-    }
 
     let new_name = accounts[0].to_string();
     let mut change = if previous.is_empty() {

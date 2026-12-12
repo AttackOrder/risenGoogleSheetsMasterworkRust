@@ -31,6 +31,5 @@ Discord's `\#` escaping. Duplicate accounts are removed (case- and space-insensi
 ## Building links
 - `multisearch_url(accounts, region)`: used for alt links in player cells and the team's
   "op gg" column ([[Teams and Standings Tab]]).
-- `profile_url(account, region)`.
 
 Every case above has a unit test ([[Testing]]).
