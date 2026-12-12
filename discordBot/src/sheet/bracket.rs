@@ -146,6 +146,17 @@ impl BracketTab {
                        userEnteredFormat.textFormat.bold,userEnteredFormat.textFormat.foregroundColor,\
                        userEnteredFormat.textFormat.foregroundColorStyle"
         }}));
+        // Match rows go back to the sheet's normal text size (the headers keep theirs).
+        let under_dates = self.label_row + 2;
+        requests.push(json!({ "repeatCell": {
+            "range": grid_range(self.sheet_id, under_dates, area_end, c1, c2),
+            "cell": {},
+            "fields": "userEnteredFormat.textFormat.fontSize"
+        }}));
+        // The qualification note is one box down to the frame, added rows included.
+        let note = grid_range(self.sheet_id, under_dates, area_end, self.qual_col, self.qual_col + 1);
+        requests.push(json!({ "unmergeCells": { "range": note } }));
+        requests.push(json!({ "mergeCells": { "range": note, "mergeType": "MERGE_ALL" } }));
         // Boxes drawn inside the area go; the black frame around it stays.
         requests.push(json!({ "updateBorders": {
             "range": grid_range(self.sheet_id, self.label_row, area_end, c1, c2),
@@ -225,5 +236,16 @@ mod tests {
             r["repeatCell"]["cell"]["userEnteredFormat"]["backgroundColor"] == MATCH.to_json()
         });
         assert_eq!(painted.count(), 5, "byes aren't drawn");
+
+        // Twelve teams need 15 rows, 4 more than there are: the note's box and the text size
+        // reset cover the added rows too.
+        let cells = tab.cells(12);
+        let meta = build_bracket(12, 5, &[dates[0]; 4], |r, j| cells[r][j]);
+        let requests = tab.layout_requests(&meta);
+        let merge = requests.iter().find_map(|r| r.get("mergeCells")).unwrap();
+        assert_eq!(merge["range"], grid_range(3, 3, 19, 1, 2), "from under the header to the moved frame");
+        let is_size = |r: &&Value| r["repeatCell"]["fields"] == "userEnteredFormat.textFormat.fontSize";
+        let size = requests.iter().find(is_size).unwrap();
+        assert_eq!(size["repeatCell"]["range"], grid_range(3, 3, 19, 2, 6), "every match row, not the headers");
     }
 }

@@ -23,8 +23,9 @@ Row 5+                   match cells drawn as a bracket tree
 ## Drawing the bracket (`write_layout`)
 Called by [[generatematches command]] for any bracket size:
 1. Adds rows if the bracket is taller than the frame, adds/removes round columns.
-2. Clears and recolours the round area (including text colours and boxes drawn inside it, but not
-   the black frame), then paints each real match cell blue.
+2. Clears and recolours the round area (including text colours, text sizes under the headers and
+   boxes drawn inside it, but not the black frame), stretches the note's merged cell down to the
+   frame, then paints each real match cell blue.
 3. Writes round names (e.g. `Quarterfinals (BO5)`, `Round of 12 (BO5)`), dates, and the note.
 4. Writes every match cell.
 

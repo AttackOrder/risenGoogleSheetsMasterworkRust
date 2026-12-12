@@ -47,6 +47,20 @@ through the same code `/generatematches`, `/reportmatch` and seeding use:
   who may have several teams, or an admin).
 - **Write locks** are per sheet: another season's sheet can be edited while one is locked.
 
+### Five whole seasons on real sheets (`discordBot/tests/full_season.rs`)
+```powershell
+cargo test -p risen-bot --test full_season five_tournaments -- --ignored --nocapture
+```
+Plays five invented tournaments (6, 9, 2×6, 14 and 18 teams, round robin and Swiss) from an empty
+sheet to a champion and checks the sheet after every step. It only runs when asked for, because it
+uses the Google sign-in in `config.toml` and creates **five new sheets named "TEST …"** in the
+seasons folder on every run; move them to the trash afterwards. They are inactive, so a running bot
+ignores them. It takes about 13 minutes (Google's request limits) and needs Chrome or Edge.
+Set `SEASON_ONLY` to a tournament's name, e.g. `Starfall`, to play just that one.
+
+Screenshots of every phase go to `target/season-screenshots/` (open `index.html`). The commands'
+steps are repeated in the test, so Discord handling, vetting and screenshot uploads aren't covered.
+
 ## Not covered by tests
 Anything that talks to Discord or Google: slash command handling, Drive copies and uploads, and the
 sheet edits themselves (inserting rows/columns, copying formatting, drawing the bracket). Check

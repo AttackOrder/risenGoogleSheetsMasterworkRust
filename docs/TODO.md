@@ -53,10 +53,8 @@ Not requested in the original spec, but likely to come up. Today each needs a ma
 - [ ] **Reschedule or forfeit a match.** No command moves a match to another week or records a
   forfeit. Probably not needed.
 - [ ] **Mark streamed and backup matches** (black/grey highlights on the schedule). Still done by
-  hand ([[Weekly Schedule Tab]]).
+  hand ([[Weekly Schedule Tab]]). If programmatically done, can be used to distribute fair streams.
 - [ ] **Send codes to captains**: `/generatecodes` only writes to the sheet; no DMs or channel posts.
-- [ ] **Other tournaments' templates and legends**: only the Unstoppable template is supported.
-  Mythical's legend ("Updated Name", "Exception Player"…) isn't.
 
 ## 4. Known limitations
 Behaviour that works but has edges worth knowing.
