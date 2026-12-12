@@ -11,8 +11,13 @@ and Discord consoles.
   account), because the bot gets full access to its Drive. The bot signs in as this account and
   keeps the season sheets in its **My Drive** (15 GB free).
 - A Discord server where you can add bots and create a role and a channel.
-- Either **Docker** (Docker Desktop on Windows) or **Rust** (<https://rustup.rs>).
-- This repository on the machine that will run the bot.
+- Either **Docker** (Docker Desktop on Windows or macOS, Docker Engine on Linux) or **Rust**
+  (<https://rustup.rs>).
+- This repository on the machine that will run the bot. Windows, macOS (Intel or Apple Silicon,
+  e.g. a Mac mini) and Linux all work; see [[#Running on a Mac mini]].
+
+Commands are given for **Windows** (PowerShell) and **macOS / Linux** (Terminal). Docker
+commands are the same everywhere.
 
 A Shared Drive is **not** needed. If your league has Google Workspace and would rather the bot
 sign in as a *service account*, see [[#Optional: Shared Drive with a service account]] at the
@@ -48,9 +53,15 @@ is chosen at sign-in in step 5).
 3. **APIs & Services → Credentials → Create credentials → OAuth client ID → Desktop app** →
    **Create** → **Download JSON**. Google generates this file; don't write it yourself. Move it
    into the repository's `secrets` folder as `oauth-client.json`:
+   Windows:
    ```powershell
    mkdir -Force secrets
    Move-Item -Force "$HOME\Downloads\client_secret_*.json" secrets\oauth-client.json
+   ```
+   macOS / Linux:
+   ```bash
+   mkdir -p secrets
+   mv ~/Downloads/client_secret_*.json secrets/oauth-client.json
    ```
    `secrets/` is in `.gitignore`; never share or commit what's in it.
 
@@ -76,11 +87,18 @@ anyone with the link.
    non-admins. The bot checks the admin role regardless ([[Bot Framework and Permissions]]).
 
 ## 4. Config files
-In the repository folder:
+In the repository folder. Windows:
 ```powershell
 copy config.example.toml config.toml
 copy .env.example .env
 ```
+macOS / Linux:
+```bash
+cp config.example.toml config.toml
+cp .env.example .env
+```
+(On a Mac, Finder hides files starting with a dot such as `.env`; press **Cmd+Shift+.** to show
+them, or edit it with `open -e .env`.)
 
 **`config.toml`** (all keys explained in [[Configuration]]):
 ```toml
@@ -104,14 +122,18 @@ Also add this season's major events as blackouts ([[Calendar and Holidays]]).
 DISCORD_TOKEN=<token from step 3>
 VET_API_KEY=<any long random string>
 ```
-Generate a random key in PowerShell:
+Generate a random key. Windows:
 ```powershell
 -join ((48..57)+(65..90)+(97..122) | Get-Random -Count 40 | ForEach-Object {[char]$_})
+```
+macOS / Linux:
+```bash
+openssl rand -hex 20
 ```
 
 ## 5. Sign in to Google (once)
 With Docker, build first, then run the sign-in:
-```powershell
+```bash
 docker compose build
 docker compose run --rm -p 8085:8085 bot risen-bot google-login
 ```
@@ -131,11 +153,11 @@ Copies Fall 2026 Unstoppable into the seasons folder and empties it, keeping all
 copy it; if that fails, share the sheet with the bot's account.
 
 With Docker:
-```powershell
+```bash
 docker compose run --rm bot risen-bot setup-template 1moSQMCLilfnTEE6kP5p_ZFf7UeLpYh7Y-TyP3PtRKMI
 ```
 Without Docker:
-```powershell
+```bash
 cargo run --release -p risen-bot -- setup-template 1moSQMCLilfnTEE6kP5p_ZFf7UeLpYh7Y-TyP3PtRKMI
 ```
 It first prints `Signed in as Google account …`, then a line like
@@ -146,33 +168,61 @@ whenever you like; every new season copies it.
 
 ## 7. Run
 ### With Docker
-```powershell
+```bash
 docker compose up -d
 docker compose logs -f bot
 ```
 The log shows `logged in as … commands registered in guild …`. More in
 [[Docker and Deployment]].
 
-### Without Docker (Windows or Linux)
-Set `[backend] url = "http://localhost:8080"`, then use two terminals:
+### Without Docker (Windows, macOS or Linux)
+Set `[backend] url = "http://localhost:8080"`. The backend needs a browser over WebDriver for
+vetting; the easiest is still the Chromium container:
+```bash
+docker run -d -p 4444:4444 --shm-size 2g selenium/standalone-chromium
+```
+(or set `VETTER=stub` to approve everyone while testing). Then use two terminals. Windows:
 ```powershell
 $env:VET_API_KEY = "<same key>"; cargo run --release -p risen-backend
 ```
-The backend needs Chrome over WebDriver for vetting: start one with
-`docker run -d -p 4444:4444 --shm-size 2g selenium/standalone-chrome`, or set
-`$env:VETTER = "stub"` to approve everyone while testing.
 ```powershell
 $env:DISCORD_TOKEN = "<token>"; $env:VET_API_KEY = "<same key>"; cargo run --release -p risen-bot
+```
+macOS / Linux:
+```bash
+VET_API_KEY="<same key>" cargo run --release -p risen-backend
+```
+```bash
+DISCORD_TOKEN="<token>" VET_API_KEY="<same key>" cargo run --release -p risen-bot
 ```
 
 ### Check it works
 - Type `/` in your server: the bot's commands should be listed.
-- Test the autovetter directly:
+- Test the autovetter directly (takes 10–30 seconds). Windows:
 ```powershell
 $body = '{"players":[{"slot":"Top","input":"https://op.gg/fr/lol/summoners/na/Chosen-SKT"}]}'
 Invoke-RestMethod -Method Post -Uri http://localhost:8080/vet -ContentType 'application/json' `
   -Headers @{ Authorization = "Bearer <same key>" } -Body $body
 ```
+macOS / Linux:
+```bash
+curl -X POST http://localhost:8080/vet -H 'Content-Type: application/json' \
+  -H 'Authorization: Bearer <same key>' \
+  -d '{"players":[{"slot":"Top","input":"https://op.gg/fr/lol/summoners/na/Chosen-SKT"}]}'
+```
+
+### Running on a Mac mini
+Everything runs on Apple Silicon (M-series) and Intel Macs: the bot's image builds for the Mac's
+own chip, and the browser image (`selenium/standalone-chromium`) is made for both. For a bot
+that stays up:
+- **Docker Desktop** → Settings → General → **Start Docker Desktop when you sign in**. The
+  containers restart on their own (`restart: unless-stopped`).
+- Docker Desktop runs inside a user session, so turn on **automatic login** for that user
+  (System Settings → Users & Groups), or keep the user logged in.
+- System Settings → Energy (or Energy Saver): **Prevent automatic sleeping when the display is
+  off**, and **Start up automatically after a power failure**.
+- Docker Desktop → Settings → Resources: at least **4 GB** of memory (the browser alone uses up
+  to 2 GB).
 
 ## 8. First season
 1. `/newseason season:Fall year:2026 tournament_name:Unstoppable` ([[newseason command]])
@@ -211,9 +261,15 @@ bot can then only create sheets inside a Shared Drive ([[Design Decisions]]). Yo
    Google generates it, you don't write it yourself, and it can only be downloaded once.
 4. In the repository folder, create a `secrets` folder and **move the downloaded file into it,
    renamed to `service-account.json`**:
+   Windows:
    ```powershell
    mkdir -Force secrets
    Move-Item -Force "$HOME\Downloads\risen-league-bot-*.json" secrets\service-account.json
+   ```
+   macOS / Linux:
+   ```bash
+   mkdir -p secrets
+   mv ~/Downloads/risen-league-bot-*.json secrets/service-account.json
    ```
    (Change `risen-league-bot-*` to your project id if it differs.)
    Don't create an empty `service-account.json` and paste into it by hand; an empty or partial

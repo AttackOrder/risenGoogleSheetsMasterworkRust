@@ -11,14 +11,16 @@ One image, `risen-league:latest`, contains both programs:
 - runs on `debian:bookworm-slim` as an unprivileged user, with CA certificates for HTTPS;
 - default command `risen-bot`; working directory `/app`; `RISEN_CONFIG=/app/config.toml`.
 
-It's a Linux image. On Windows it runs under **Docker Desktop** with the WSL 2 backend; on Linux
-it runs natively.
+It's a Linux image. On Windows it runs under **Docker Desktop** with the WSL 2 backend, on macOS
+under **Docker Desktop** (Intel or Apple Silicon, e.g. a Mac mini), and natively on Linux. It
+builds for the machine's own chip. For a Mac mini that stays up (start at sign-in, no sleep),
+see "Running on a Mac mini" in the [[Setup Guide]].
 
 ## docker-compose services
 | Service | Command | Needs |
 |---|---|---|
 | `backend` | `risen-backend` | `VET_API_KEY` from `.env`; port 8080 published; vetting settings ([[Autovetter]]) |
-| `selenium` | `selenium/standalone-chrome` | Chrome for the autovetter, one session at a time; uncomment port 7900 to watch it in a browser (password `secret`) |
+| `selenium` | `selenium/standalone-chromium` | Chromium for the autovetter, one session at a time; made for Intel/AMD and ARM (`standalone-chrome` has no ARM build, so it fails on Apple Silicon); uncomment port 7900 to watch it in a browser (password `secret`) |
 | `bot` | `risen-bot` | `DISCORD_TOKEN`, `VET_API_KEY`; mounts `config.toml` read-only and `secrets/` writable (so `google-login` can save its sign-in) |
 
 The bot reaches the backend at `http://backend:8080` inside the compose network. Publishing port

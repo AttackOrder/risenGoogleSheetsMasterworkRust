@@ -18,9 +18,11 @@ services:
       - "8080:8080"
     restart: unless-stopped
 
-  # Chrome for the autovetter, driven over WebDriver. One session at a time.
+  # Chromium for the autovetter, driven over WebDriver. One session at a time.
+  # The Chromium image is built for both Intel/AMD and ARM (Apple Silicon Macs);
+  # selenium/standalone-chrome only exists for Intel/AMD.
   selenium:
-    image: selenium/standalone-chrome:latest
+    image: selenium/standalone-chromium:latest
     shm_size: 2gb
     environment:
       SE_NODE_MAX_SESSIONS: "1"

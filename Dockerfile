@@ -1,5 +1,6 @@
 # One image with both programs: `risen-bot` (default) and `risen-backend`.
-# Linux image; on Windows it runs under Docker Desktop (WSL 2 backend).
+# Linux image: runs under Docker Desktop on Windows (WSL 2) and macOS (Intel or Apple Silicon),
+# natively on Linux. It builds for the machine's own chip.
 
 FROM rust:1-bookworm AS build
 WORKDIR /src

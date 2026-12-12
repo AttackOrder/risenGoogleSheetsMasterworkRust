@@ -1,12 +1,12 @@
-//! Fetches accounts from op.gg with a Chrome browser driven over WebDriver (a Selenium
-//! server such as the `selenium/standalone-chrome` container).
+//! Fetches accounts from op.gg with a Chromium (or Chrome) browser driven over WebDriver (a
+//! Selenium server such as the `selenium/standalone-chromium` container, which also runs on ARM).
 //!
 //! Per account: open the profile, press op.gg's **Update** button if it's available and
 //! reload, read the Ranked Solo/Duo box, then open the Champions page filtered to Ranked
 //! Solo/Duo once per needed season and read the total games. Pages are read from their
 //! visible text by [`crate::opgg_page`].
 //!
-//! This is an ordinary automated Chrome: nothing hides the automation. If op.gg shows a bot
+//! This is an ordinary automated browser: nothing hides the automation. If op.gg shows a bot
 //! check, the account fails with a message and the player goes to manual review.
 //! One browser runs at a time; results are cached per account.
 

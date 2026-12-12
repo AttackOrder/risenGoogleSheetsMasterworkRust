@@ -16,7 +16,7 @@ flowchart LR
     U[Admins and captains] -- slash commands --> B[risen-bot]
     B -- POST /vet --> V[risen-backend]
     V --> A[Autovetter<br/>op.gg rules]
-    A --> C[selenium Chrome] --> O[op.gg]
+    A --> C[selenium Chromium] --> O[op.gg]
     B -- Sheets v4 --> S[(Season sheet)]
     B -- Drive v3 --> D[(Drive seasons folder<br/>sheets + screenshots)]
     B -- messages --> L[Log channel]

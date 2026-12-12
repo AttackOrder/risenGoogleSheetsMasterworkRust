@@ -12,7 +12,7 @@ a weekly schedule, a playoff bracket, tournament codes and a growth-clause track
 | `docs/` | | Obsidian vault documenting every part of the project |
 
 `/vet` sends the purple (not yet vetted) names `/addteam` writes to the backend's autovetter,
-and `/replacemember` and `/subin` vet the new player before changing a roster. The autovetter checks **op.gg** (solo queue rank caps and game counts) in a Chrome browser run by
+and `/replacemember` and `/subin` vet the new player before changing a roster. The autovetter checks **op.gg** (solo queue rank caps and game counts) in a Chromium browser run by
 the `selenium` Docker service; see [docs/Integrations/Autovetter.md](docs/Integrations/Autovetter.md).
 Each season's rank cap is stored in its sheet (hidden Bot Settings tab); defaults per tournament
 and the game minimums are under `[vetting]` in `config.toml`.
@@ -68,19 +68,36 @@ stored in a hidden "Manager ID" column.
 See the **[Setup Guide](docs/Setup%20Guide.md)** for the full Google Cloud and Discord setup.
 The bot signs in to Google with **OAuth** as a regular Google account (ideally a dedicated free
 Gmail account) and keeps the season sheets in that account's **My Drive**; no Google Workspace
-or Shared Drive is needed. In short:
+or Shared Drive is needed. It runs on Windows, macOS (Intel or Apple Silicon, e.g. a Mac mini)
+and Linux. In short:
 
-```powershell
-copy config.example.toml config.toml   # fill in IDs and shared_folder_id (a My Drive folder); auth = "oauth"
-copy .env.example .env                  # DISCORD_TOKEN, VET_API_KEY
-# Google Cloud → enable the Sheets and Drive APIs, publish the OAuth consent screen, then
-# Credentials → OAuth client ID → Desktop app → Download JSON; move it to secrets\oauth-client.json
-docker compose build
-docker compose run --rm -p 8085:8085 bot risen-bot google-login   # sign in once as the bot's account
-docker compose run --rm bot risen-bot setup-template 1moSQMCLilfnTEE6kP5p_ZFf7UeLpYh7Y-TyP3PtRKMI
-# paste the printed template id into config.toml, then:
-docker compose up -d
-```
+1. Google Cloud: enable the Sheets and Drive APIs, publish the OAuth consent screen, then
+   Credentials → OAuth client ID → Desktop app → Download JSON.
+2. Config files and the OAuth client file. Windows (PowerShell):
+   ```powershell
+   copy config.example.toml config.toml
+   copy .env.example .env
+   mkdir -Force secrets; Move-Item "$HOME\Downloads\client_secret_*.json" secrets\oauth-client.json
+   ```
+   macOS / Linux (Terminal):
+   ```bash
+   cp config.example.toml config.toml
+   cp .env.example .env
+   mkdir -p secrets && mv ~/Downloads/client_secret_*.json secrets/oauth-client.json
+   ```
+   Fill in `config.toml` (Discord IDs, `shared_folder_id` = a My Drive folder, `auth = "oauth"`)
+   and `.env` (`DISCORD_TOKEN`, `VET_API_KEY`).
+3. Build, sign in once as the bot's Google account, make the template, and start:
+   ```bash
+   docker compose build
+   docker compose run --rm -p 8085:8085 bot risen-bot google-login
+   docker compose run --rm bot risen-bot setup-template 1moSQMCLilfnTEE6kP5p_ZFf7UeLpYh7Y-TyP3PtRKMI
+   # paste the printed template id into config.toml, then:
+   docker compose up -d
+   ```
+
+On a Mac mini that should stay up, set Docker Desktop to start at sign-in and stop the Mac from
+sleeping; see "Running on a Mac mini" in the guide.
 
 **Optional:** with Google Workspace, the bot can instead sign in as a **service account**
 (`auth = "service_account"`), which needs no browser sign-in but can only create sheets in a
@@ -95,7 +112,7 @@ fine on GitHub, apart from the `[[wiki links]]`.
 
 ## Development
 
-```powershell
+```bash
 cargo test --workspace
 cargo clippy --workspace --all-targets
 ```

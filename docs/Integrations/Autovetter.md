@@ -5,7 +5,7 @@ tags: [integration]
 
 Decides whether each player is eligible. Lives in the [[Server Backend]]
 (`serverBackend/src/autovetter.rs`); the [[Discord Bot]] calls it through `vetter_client.rs`.
-It reads **op.gg only** (solo queue), in a Chrome browser driven over WebDriver: the
+It reads **op.gg only** (solo queue), in a Chromium browser driven over WebDriver: the
 `selenium` service in `docker-compose.yml` ([[Docker and Deployment]]).
 
 ## The rules
@@ -72,13 +72,13 @@ above the cap who isn't in the GC Tracker yet, colours their cell **Growth Claus
 A cell whose player changed while the check ran is left alone (the log says so).
 
 ## Speed
-- One browser at a time; each account opens a fresh Chrome session (about 10–30 seconds per
+- One browser at a time; each account opens a fresh browser session (about 10–30 seconds per
   account).
 - 3 seconds' pause between players that needed the browser (`VET_PLAYER_PAUSE_SECS`).
 - Results are cached per account for 24 hours (`VET_CACHE_HOURS`), so a retry is quick.
 - The bot posts "⏳ Checking N players…" before it starts, and waits up to 14 minutes.
 
-The browser is an ordinary automated Chrome; nothing hides that it's automated. Ad and tracker
+The browser is an ordinary automated Chromium; nothing hides that it's automated. Ad and tracker
 domains are blocked so pages load faster. If op.gg starts showing bot checks, players go to
 manual review rather than being denied.
 

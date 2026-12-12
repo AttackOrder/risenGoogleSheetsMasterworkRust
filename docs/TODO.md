@@ -11,14 +11,18 @@ These need doing before the bot runs a live league.
 
 - [x] **Do the live setup**: Google sign-in (OAuth + My Drive), Discord app, `config.toml` and
   `.env` ([[Setup Guide]]).
-- [x] **Build and run the Docker image** (bot, backend and the `selenium` Chrome service)
+- [x] **Build and run the Docker image** (bot, backend and the `selenium` Chromium service)
   ([[Docker and Deployment]]).
 - [x] **Run `setup-template`** and check the template looks right ([[Setup Template Command]]).
-- [ ] **Rebuild and restart the Docker image** with the latest code. The last build failed because
+- [x] **Rebuild and restart the Docker image** with the latest code. The last build failed because
   Docker Desktop's disk went read-only (restart Docker Desktop first), so the running bot doesn't
   have the `week` option on `/reportmatch`, the Tiebreakers tab, `start_year` on
   `/generatematches` or the bug fixes yet. Then `docker compose build` and `docker compose up -d`
   ([[Docker and Deployment]]).
+- [ ] **Move to the Mac mini** if that's where it will run: copy the repository with
+  `config.toml`, `.env` and `secrets/` (they aren't in git), then follow "Running on a Mac mini"
+  in the [[Setup Guide]]. The browser is now `selenium/standalone-chromium`, which runs on Apple
+  Silicon.
 - [ ] **Set the rank cap on the current season** with `/setrankcap`. It was made before seasons
   stored their cap, and vetting is now refused for a season without one ([[Autovetter]]).
 - [ ] **Finish the throwaway test season end to end.** Done so far: `/newseason`, `/addteam`
