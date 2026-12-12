@@ -700,11 +700,7 @@ pub async fn checkgrowth(
         bail!("can't check the growth clause: {note}");
     }
     let teams = TeamsTab::load(&data.google, &season.spreadsheet_id, &region).await?;
-    let wanted = team.map(|t| t.trim().to_uppercase());
-    let targets: Vec<_> = teams.teams.iter().filter(|t| wanted.as_ref().is_none_or(|w| &t.tag == w)).cloned().collect();
-    if targets.is_empty() {
-        bail!("no team matches `{}`", wanted.unwrap_or_default());
-    }
+    let targets: Vec<TeamRow> = teams.chosen(team.as_deref())?.into_iter().cloned().collect();
     // Purple (not vetted yet) and red (failed) names aren't approved players: skip them.
     let counts = |p: &&crate::sheet::teams::PlayerCell| !p.accounts.is_empty() && !p.is_pending() && !p.is_failed();
     let players: usize = targets.iter().map(|t| t.players.iter().filter(counts).count()).sum();
@@ -846,13 +842,12 @@ pub async fn vet(
     let season = season::resolve(&data.google, &data.cfg, &tournament).await?;
     let (rules, cap_note) = super::vet_rules(data, &season, false).await?;
     let teams = TeamsTab::load(&data.google, &season.spreadsheet_id, &region).await?;
-    let wanted = team.map(|t| t.trim().to_uppercase());
+    let chosen = teams.chosen(team.as_deref())?;
+    let scope = if team.is_some() { format!(" for team `{}`", chosen[0].tag) } else { String::new() };
 
     // Every team's purple names (and red ones, if asked), by slot.
-    let queue: Vec<(TeamRow, Vec<(Slot, PlayerCell)>)> = teams
-        .teams
-        .iter()
-        .filter(|t| wanted.as_ref().is_none_or(|w| &t.tag == w))
+    let queue: Vec<(TeamRow, Vec<(Slot, PlayerCell)>)> = chosen
+        .into_iter()
         .filter_map(|t| {
             let pending: Vec<_> = (0..PLAYER_SLOTS)
                 .map(Slot::from_index)
@@ -862,7 +857,6 @@ pub async fn vet(
             (!pending.is_empty()).then(|| (t.clone(), pending))
         })
         .collect();
-    let scope = wanted.as_ref().map(|w| format!(" for team `{w}`")).unwrap_or_default();
     let kind = if include_failed { "purple or red" } else { "purple" };
     if queue.is_empty() {
         return reply(ctx, format!("No {kind} names to vet on **{}**{scope}.", season.title)).await;

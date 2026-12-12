@@ -282,6 +282,19 @@ impl TeamsTab {
         self.teams.iter().find(|t| t.tag.eq_ignore_ascii_case(tag))
     }
 
+    /// The teams a command's optional `team` option means: that one (any case), or all of them.
+    pub fn chosen(&self, tag: Option<&str>) -> Result<Vec<&TeamRow>> {
+        match tag.map(str::trim) {
+            Some(tag) => Ok(vec![self.find_tag(tag).with_context(|| format!("no team with tag `{tag}` in this tournament"))?]),
+            None => Ok(self.teams.iter().collect()),
+        }
+    }
+
+    /// `tag` spelled as on this tab, if it's here. Tags typed by hand elsewhere may differ in case.
+    pub fn spelled(&self, tag: &str) -> String {
+        self.find_tag(tag).map_or_else(|| tag.to_string(), |t| t.tag.clone())
+    }
+
     pub fn find_name(&self, name: &str) -> Option<&TeamRow> {
         self.teams.iter().find(|t| t.name.trim().eq_ignore_ascii_case(name.trim()))
     }
@@ -690,6 +703,17 @@ mod tests {
         assert!(!red.to_vet(false) && red.to_vet(true));
         assert!(!passed.to_vet(true));
         assert!(!name("", colors.failed).to_vet(true), "empty cells are never vetted");
+    }
+
+    #[test]
+    fn hand_typed_tags_match_in_any_case() {
+        let tab = TeamsTab::parse(&sample::teams_grid(&[("A", vec![("ggs".into(), 1), ("TF".into(), 2)])]), "na").unwrap();
+        let tags = |t| tab.chosen(t).map(|v| v.iter().map(|t| t.tag.clone()).collect::<Vec<_>>());
+        assert_eq!(tags(Some(" GGS ")).unwrap(), ["ggs"]);
+        assert_eq!(tags(Some("tf")).unwrap(), ["TF"]);
+        assert_eq!(tags(None).unwrap(), ["ggs", "TF"]);
+        assert!(tags(Some("NOPE")).unwrap_err().to_string().starts_with("no team with tag `NOPE`"));
+        assert_eq!([tab.spelled("GGS"), tab.spelled("gone")], ["ggs", "gone"]);
     }
 
     #[test]

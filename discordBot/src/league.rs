@@ -37,9 +37,7 @@ fn team_results(teams: &TeamsTab, schedule: &ScheduleTab) -> Vec<SeriesResult> {
     let mut results = schedule.results();
     for r in &mut results {
         for tag in [&mut r.winner, &mut r.loser] {
-            if let Some(t) = teams.find_tag(tag) {
-                *tag = t.tag.clone();
-            }
+            *tag = teams.spelled(tag);
         }
     }
     results
@@ -190,7 +188,7 @@ async fn pair_swiss_round(
         .weeks
         .iter()
         .take(week)
-        .map(|w| w.matches.iter().filter(|m| m.is_pairing()).map(|m| (m.left.clone(), m.right.clone())).collect())
+        .map(|w| w.matches.iter().filter(|m| m.is_pairing()).map(|m| (teams.spelled(&m.left), teams.spelled(&m.right))).collect())
         .collect();
     for group in &season.meta.group_rows {
         let ranked: Vec<String> = teams.teams_in_group(&group.letter).iter().map(|t| t.tag.clone()).collect();
