@@ -22,14 +22,14 @@ These need doing before the bot runs a live league.
 - [ ] **Move to the Mac mini** if that's where it will run: copy the repository with
   `config.toml`, `.env` and `secrets/` (they aren't in git), then follow "Running on a Mac mini"
   in the [[Setup Guide]].
-- [ ] **Set the rank cap on the current season** with `/setrankcap`. It was made before seasons
+- [x] **Set the rank cap on the current season** with `/setrankcap`. It was made before seasons
   stored their cap, and vetting is now refused for a season without one ([[Autovetter]]).
 - [ ] **Finish the throwaway test season end to end.** Done so far: `/newseason`, `/addteam`
   (including adding rows to a full division), `/generatematches`. Still untested on a real sheet:
   `/reportmatch` (including a correction, a playoff round by name and a tiebreaker), standings
   order, playoff seeding, bracket advancement and the roster lock. Also try `/generatematches`
   with and without `start_year`. The checklist is in [[Testing]].
-- [ ] **Run `/vet` from Discord on a real roster.** The op.gg vetter has been tested directly
+- [x] **Run `/vet` from Discord on a real roster.** The op.gg vetter has been tested directly
   against the backend, not yet through the bot ([[vet command]], [[Autovetter]]). If op.gg shows
   bot checks, names stay purple for manual review.
 - [ ] **Set `gm_cutoff_lp`** in `config.toml` before a Mythical season; until then vetting for
@@ -57,7 +57,7 @@ Not requested in the original spec, but likely to come up. Today each needs a ma
 - [ ] **Report a player name change.** The sheet says name changes must be reported, but there is
   no command to update a Riot ID without a full `/replacemember` and re-vetting.
 - [ ] **Reschedule or forfeit a match.** No command moves a match to another week or records a
-  forfeit.
+  forfeit. Probably not needed.
 - [ ] **Mark streamed and backup matches** (black/grey highlights on the schedule). Still done by
   hand ([[Weekly Schedule Tab]]).
 - [ ] **Send codes to captains**: `/generatecodes` only writes to the sheet; no DMs or channel posts.

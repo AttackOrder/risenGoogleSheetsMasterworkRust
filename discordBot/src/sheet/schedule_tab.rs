@@ -28,6 +28,8 @@ pub struct MatchSlot {
     pub right: String,
     pub left_score: Option<u32>,
     pub right_score: Option<u32>,
+    /// A score cell holds something other than a whole number.
+    pub unreadable_score: bool,
 }
 
 impl MatchSlot {
@@ -37,6 +39,23 @@ impl MatchSlot {
 
     pub fn is_reported(&self) -> bool {
         self.left_score.is_some() && self.right_score.is_some()
+    }
+
+    /// Why this match has something in its score cells but doesn't count, if so (hand-entry mistakes).
+    pub fn score_problem(&self) -> Option<&'static str> {
+        if self.unreadable_score {
+            Some("a score isn't a whole number")
+        } else if self.left_score.is_none() && self.right_score.is_none() {
+            None
+        } else if !self.is_pairing() {
+            Some("a team is missing")
+        } else if !self.is_reported() {
+            Some("only one side has a score")
+        } else if self.left_score == self.right_score {
+            Some("the score is level")
+        } else {
+            None
+        }
     }
 
     pub fn involves(&self, a: &str, b: &str) -> bool {
@@ -159,6 +178,9 @@ impl ScheduleTab {
                             right: grid.text(row, col + 3).to_string(),
                             left_score: score(row, col + 1),
                             right_score: score(row, col + 2),
+                            unreadable_score: [col + 1, col + 2]
+                                .iter()
+                                .any(|&c| !grid.text(row, c).is_empty() && score(row, c).is_none()),
                         }
                     })
                     .collect(),

@@ -16,6 +16,7 @@ How permissions work: [[Bot Framework and Permissions]].
 | `/vet` | Admin | [[vet command]] |
 | `/generatematches` | Admin | [[generatematches command]] |
 | `/generatecodes` | Admin | [[generatecodes command]] |
+| `/standings` | Admin | [[standings command]] |
 | `/seedplayoffs` | Admin | [[seedplayoffs command]] |
 | `/checkgrowth` | Admin | re-checks ranks for the growth clause ([[Autovetter]]) |
 | `/setrankcap` | Admin | changes the season's rank cap, stored in its sheet ([[Autovetter]]) |

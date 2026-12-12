@@ -31,6 +31,7 @@ the Mythical sheet). Where each group's rows start is stored in `group_rows`
   `match_rows` rows if the bot recorded that number.
 - A match is a **pairing** when both team cells are filled, and **reported** when both scores are
   numbers. Its result is whoever has more games.
+- After typing scores by hand, run [[standings command]] to update the teams' records.
 
 ## Generating (`write_plan`)
 Used by [[generatematches command]]:

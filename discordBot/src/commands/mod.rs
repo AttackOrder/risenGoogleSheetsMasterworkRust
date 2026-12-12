@@ -106,6 +106,7 @@ pub async fn run_bot(cfg: Config, google: GoogleClient) -> Result<()> {
                 admin::changecaptain(),
                 admin::generatematches(),
                 admin::generatecodes(),
+                admin::standings(),
                 admin::seedplayoffs(),
                 admin::checkgrowth(),
                 admin::setrankcap(),

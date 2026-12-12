@@ -25,6 +25,7 @@ Unit tests cover everything that doesn't need Discord or Google (78 tests):
 | `/reportmatch` | `schedule/stage.rs`, `commands/captain.rs` | the `week` option (numbers, playoff rounds incl. `round of 12`, tiebreakers); possible series scores |
 | Tiebreakers, rank caps | `sheet/tiebreakers.rs`, `sheet/settings.rs` | the tab's layout and what's cleared; reading and writing caps |
 | [[Autovetter]] | `serverBackend/src/autovetter.rs`, `uc_scraper.rs` | each rule, growth-clause re-checks; reading the Python script's output. The script's page parsers: `python -m unittest` in `serverBackend/scraper` |
+| `/standings` | `league.rs` | records, order and changes from hand-typed scores; scores that can't count are listed |
 | **Seasons running at once** | `multi_season_tests.rs` | see below |
 
 ### Seasons running at once (`discordBot/src/multi_season_tests.rs`)

@@ -18,7 +18,7 @@ Point 4 is how "an admin decides": the admin drags the rows into the order they 
 the teams stay tied. If the playoffs were already seeded, run [[seedplayoffs command]].
 
 ## When standings update
-After every regular-season [[reportmatch command]]:
+After every regular-season [[reportmatch command]], and when an admin runs [[standings command]]:
 - W and L are recomputed from all scores on the [[Weekly Schedule Tab]] (so hand edits to scores
   are picked up);
 - each group's rows are moved into standings order, keeping formatting and links.

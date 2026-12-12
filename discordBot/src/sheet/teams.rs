@@ -99,6 +99,9 @@ pub struct TeamRow {
     pub tag: String,
     pub manager: String,
     pub manager_id: Option<u64>,
+    /// The W and L cells, if they hold numbers.
+    pub wins: Option<u32>,
+    pub losses: Option<u32>,
     pub players: Vec<PlayerCell>,
 }
 
@@ -238,6 +241,8 @@ impl TeamsTab {
                 tag: grid.text(r, cols.tag).to_string(),
                 manager: grid.text(r, cols.manager).to_string(),
                 manager_id: cols.manager_id.and_then(|c| grid.text(r, c).parse().ok()),
+                wins: grid.text(r, cols.wins).parse().ok(),
+                losses: grid.text(r, cols.losses).parse().ok(),
                 players,
             });
         }

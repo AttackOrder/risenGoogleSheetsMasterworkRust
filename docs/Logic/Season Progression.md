@@ -22,8 +22,9 @@ flowchart TD
 
 ## `refresh_standings`
 Reads the Teams and Schedule tabs, ranks each group ([[Standings and Tiebreakers]]), writes W/L
-and moves rows into order. Returns ties the tiebreakers couldn't settle, which are reported in the
-log channel when playoffs get seeded.
+and moves rows into order. Returns the records that changed, scores that couldn't be counted, and
+ties the tiebreakers couldn't settle, which are reported in the log channel when playoffs get
+seeded. [[standings command]] runs only this step.
 
 ## `advance_regular_season`
 Runs after each regular-season report, unless playoffs are already seeded:

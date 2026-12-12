@@ -390,7 +390,7 @@ pub async fn reportmatch(
             (losing_team_record, winning_team_record)
         };
         ScheduleTab::write_scores(&data.google, &id, m, left, right).await?;
-        let ties = league::refresh_standings(data, &season).await?;
+        let ties = league::refresh_standings(data, &season).await?.ties;
         match league::advance_regular_season(data, &mut season).await? {
             Progress::Nothing => {}
             Progress::SwissRoundPaired { week, pairs } => {

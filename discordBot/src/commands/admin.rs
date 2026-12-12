@@ -1,4 +1,4 @@
-//! Admin commands: /newseason, /addteam, /generatematches, /generatecodes, /seedplayoffs.
+//! Admin commands: /newseason, /addteam, /generatematches, /generatecodes, /standings, /seedplayoffs.
 
 use super::{log, reply, require_admin, Context, Error};
 use risen_shared::vetting::VetStatus;
@@ -629,6 +629,35 @@ pub async fn generatecodes(
     }
     log(ctx, format!("🎟️ Tournament codes generated for **{}** {label} by {}.", season.title, ctx.author().name)).await;
     reply(ctx, msg).await
+}
+
+/// Update every team's W/L and the standings order from the Weekly Schedule's scores.
+#[poise::command(slash_command, guild_only, ephemeral)]
+pub async fn standings(
+    ctx: Context<'_>,
+    #[description = "Tournament name (e.g. Unstoppable) or the sheet's full title"] tournament: String,
+) -> Result<(), Error> {
+    ctx.defer_ephemeral().await?;
+    require_admin(ctx).await?;
+    let data = ctx.data();
+    let season = season::resolve(&data.google, &data.cfg, &tournament).await?;
+    let _guard = data.lock(&season.spreadsheet_id).await;
+    let result = league::refresh_standings(data, &season).await?;
+
+    let mut text = if result.changes.is_empty() {
+        format!("📊 **{}**: every record already matched the weekly schedule.", season.title)
+    } else {
+        format!("📊 **{}** records updated from the weekly schedule:\n{}", season.title, result.changes.join("\n"))
+    };
+    if !result.skipped.is_empty() {
+        text.push_str(&format!("\n⚠️ Scores to fix on the Weekly Schedule:\n{}", result.skipped.join("\n")));
+    }
+    if season.regular_season_done() && !result.changes.is_empty() {
+        text.push_str("\nThe playoffs are already seeded and their seeds didn't change. /seedplayoffs re-seeds them, \
+                       unless a playoff result is in.");
+    }
+    log(ctx, format!("{text}\nRun by {}.", ctx.author().name)).await;
+    reply(ctx, format!("{text}\n{}", season.url)).await
 }
 
 /// Re-seed the playoff bracket from the Teams tab's current order (use after settling a tie by hand).

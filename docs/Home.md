@@ -52,7 +52,7 @@ Open this `docs` folder as a vault in Obsidian and start here.
 
 ## Commands
 - Admin: [[newseason command]], [[addteam command]], [[changecaptain command]], [[vet command]], [[generatematches command]],
-  [[generatecodes command]], [[seedplayoffs command]]; `/setrankcap` and `/checkgrowth` are in
+  [[generatecodes command]], [[standings command]], [[seedplayoffs command]]; `/setrankcap` and `/checkgrowth` are in
   [[Autovetter]]
 - Captain: [[replacemember command]], [[subin command]], [[reportmatch command]]
 

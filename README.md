@@ -39,6 +39,7 @@ title). Non-admins wait 5 seconds between commands.
 | `/reportmatch tournament week screenshot winning_team_tag losing_team_tag winning_team_record losing_team_record` | Either captain or admin | `week` is a week number, a playoff round (`round of 12`, `quarterfinals`, `semifinals`, `finals`) or `tiebreaker1`–`3`. Uploads the screenshot to the season's folder, writes the score (tiebreakers go to the Tiebreakers tab), updates W/L and standings, pairs the next Swiss round, seeds playoffs when the regular season ends, and advances bracket winners |
 | `/generatematches tournament start_day start_month [start_year] [format] [swiss_rounds] [playoff_teams] [overwrite]` | Admin | Round robin (per group) or Swiss, weekly from the start date, skipping holidays and blackout dates; blue side balanced; empty bracket slots drawn with dates |
 | `/generatecodes tournament` | Admin | Codes for every match on the next match date (today counts): one per possible game (3 for Bo3, 5 for Bo5), written to TOURNAMENT CODES |
+| `/standings tournament` | Admin | Recounts every team's W/L from the scores on the weekly schedule and re-sorts the standings; use it after editing scores by hand |
 | `/seedplayoffs tournament` | Admin | Re-seeds the bracket from the Teams tab's current row order, after an admin settles a tie by moving rows |
 
 `[override]` (skip vetting after checking a player by hand) is for admins. Captains are found by their Discord ID, which is
