@@ -29,7 +29,7 @@ Footer  | Discord: …  | Playoffs begin | Rostered Player | Growth Clause | New
   - **red**: failed vetting; the cell note says why
   - **Rostered Player**: vetted original roster
   - **New Player**: added later by [[replacemember command]] or [[subin command]]
-  - **Growth Clause**: the [[Autovetter]] flagged the player (takes precedence)
+  - **Growth Clause**: `/checkgrowth` found the player above the cap ([[Autovetter]])
   - Purple and red come from optional "Pending Vetting" / "Failed Vetting" legend cells, else
     light purple 2 and light red 1
 

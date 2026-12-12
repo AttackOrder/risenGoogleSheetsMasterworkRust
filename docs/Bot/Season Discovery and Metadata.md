@@ -20,10 +20,11 @@ When [[newseason command]] copies the template, it sets Drive **`appProperties`*
 be active at once.
 
 `resolve(tournament)` picks the season a command works on:
-- with a tournament name: that tournament's active season;
+- with a tournament name or a sheet's full title: that season (the newest, if a failed
+  `/newseason` left two of the same tournament active);
 - without: the only active season, or an error listing them if there are several.
 
-`appProperties` are only visible to the app that set them (the service account), so people
+`appProperties` are only visible to the Google Cloud app that set them (the bot), so people
 editing the Drive don't see or disturb them.
 
 ## Bookkeeping inside the sheet: `SeasonMeta`
@@ -31,7 +32,7 @@ Stored as JSON in spreadsheet-level developer metadata under the key `risenSeaso
 
 | Field | Set by | Meaning |
 |---|---|---|
-| `tournament`, `season`, `year` | /newseason | identity; `year` is used for /generatematches dates |
+| `tournament`, `season`, `year` | /newseason | identity |
 | `screenshots_folder_id` | /newseason | where /reportmatch uploads screenshots |
 | `format` | /generatematches | round robin or Swiss |
 | `swiss_rounds` | /generatematches | Swiss round count |

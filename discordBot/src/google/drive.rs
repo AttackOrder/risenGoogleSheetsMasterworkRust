@@ -130,6 +130,13 @@ impl GoogleClient {
     }
 
     /// Makes the file viewable by anyone with the link.
+    /// Moves a file to the trash (recoverable for 30 days).
+    pub async fn drive_trash(&self, file_id: &str) -> Result<()> {
+        self.patch(&format!("{DRIVE}/{file_id}"), &[("supportsAllDrives", "true")], &json!({ "trashed": true }))
+            .await?;
+        Ok(())
+    }
+
     pub async fn drive_share_anyone_reader(&self, file_id: &str) -> Result<()> {
         let body: Value = json!({ "type": "anyone", "role": "reader" });
         self.post(&format!("{DRIVE}/{file_id}/permissions"), &[("supportsAllDrives", "true")], &body)

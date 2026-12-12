@@ -7,8 +7,9 @@
 //! Tiebreaker 2  |        |       |       |           |
 //! Tiebreaker 3  |        |       |       |           |
 //! ```
-//! `/newseason` adds the tab; `/reportmatch week:tiebreaker1…3` fills its row (and adds the
-//! tab first on sheets made before it existed). Results don't change seeding by themselves.
+//! `/newseason` adds the tab (or empties one copied from the template); `/reportmatch
+//! week:tiebreaker1…3` fills its row (and adds the tab first on sheets made before it existed).
+//! `setup-template` empties it. Results don't change seeding by themselves.
 
 use crate::google::sheets::{a1_range, grid_range, string_cell, Color};
 use crate::google::GoogleClient;
@@ -55,6 +56,31 @@ pub async fn ensure_tab(client: &GoogleClient, spreadsheet_id: &str) -> Result<i
         .context("Google didn't return the new Tiebreakers tab's id")?;
     client.batch_update(spreadsheet_id, layout_requests(id)).await?;
     Ok(id)
+}
+
+/// [`ensure_tab`], then empties every result row: a tab copied from the template must not
+/// carry an old season's results.
+pub async fn reset_tab(client: &GoogleClient, spreadsheet_id: &str) -> Result<i64> {
+    let id = ensure_tab(client, spreadsheet_id).await?;
+    client.batch_update(spreadsheet_id, vec![clear_results_request(id)]).await?;
+    Ok(id)
+}
+
+/// Empties the result rows if the sheet has the tab; does nothing otherwise.
+pub async fn clear_if_present(client: &GoogleClient, spreadsheet_id: &str) -> Result<()> {
+    if let Some((id, _)) = client.tabs(spreadsheet_id).await?.into_iter().find(|(_, t)| t == TAB) {
+        client.batch_update(spreadsheet_id, vec![clear_results_request(id)]).await?;
+    }
+    Ok(())
+}
+
+/// Clears winner, score, loser, date and the screenshot link of every tiebreaker row.
+fn clear_results_request(tab_id: i64) -> Value {
+    json!({ "repeatCell": {
+        "range": grid_range(tab_id, row_of(1), row_of(TIEBREAKERS) + 1, 1, HEADER.len()),
+        "cell": {},
+        "fields": "userEnteredValue,userEnteredFormat.textFormat.link"
+    }})
 }
 
 fn layout_requests(id: i64) -> Vec<Value> {
@@ -158,6 +184,13 @@ mod tests {
         assert_eq!(labels["range"]["startRowIndex"], 2);
         assert_eq!(labels["range"]["endRowIndex"], 5);
         assert_eq!(labels["rows"][2]["values"][0]["userEnteredValue"]["stringValue"], "Tiebreaker 3");
+        // Clearing covers columns B–F of the three result rows only (the labels stay).
+        let clear = &clear_results_request(9)["repeatCell"]["range"];
+        assert_eq!((clear["startRowIndex"].as_u64(), clear["endRowIndex"].as_u64()), (Some(2), Some(5)));
+        assert_eq!((clear["startColumnIndex"].as_u64(), clear["endColumnIndex"].as_u64()), (Some(1), Some(6)));
     }
 }
+
+
+
 

@@ -71,9 +71,11 @@ Rules sent to the [[Autovetter]]. Defaults shown.
 
 Vetting reads each season's cap from its sheet (hidden Bot Settings tab), not from here; see
 [[Autovetter]]. Writing `[vetting.rank_caps]` replaces the default list (Rampage, Unstoppable,
-Dominate, Divine, Mythical), so list every tournament. A tournament not listed gets `none`.
+Dominate, Divine, Mythical), so list every tournament. A tournament not listed gets no cap, and
+vetting refuses until an admin sets one with `/setrankcap` (`none` is allowed there).
 
 ## Validation at startup
 The bot refuses to start if: the time zone is unknown, `match_time` isn't `HH:MM`, a best-of is
 even, `disabled_holidays` names a holiday that doesn't exist (the error lists the valid names),
-or a rank cap isn't a rank (`"Emerald 1"`, `"Master 399 LP"`) or `"GM cutoff"`.
+a rank cap isn't a rank (`"Emerald 1"`, `"Master 399 LP"`), `"GM cutoff"` or `"none"`, or
+`split_year` isn't between 2001 and 2100.

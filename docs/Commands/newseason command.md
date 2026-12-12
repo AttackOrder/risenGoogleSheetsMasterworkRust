@@ -12,23 +12,30 @@ tags: [command, admin]
 | Option | Required | Meaning |
 |---|---|---|
 | `season` | yes | e.g. Fall, Winter |
-| `year` | yes | 2000–2100; also the year used for match dates |
+| `year` | yes | 2000–2100 |
 | `tournament_name` | yes | e.g. Unstoppable, Mythical |
-| `rank_cap` | no | cap for vetting: `Emerald 1`, `Master 399 LP`, `GM cutoff` or `none`; default from `[vetting.rank_caps]` for this tournament name, else `none` |
+| `rank_cap` | no | cap for vetting: `Emerald 1`, `Master 399 LP`, `GM cutoff` or `none`; default from `[vetting.rank_caps]` for this tournament name, else empty (vetting refuses until `/setrankcap`) |
 
 ## What it does
 1. Builds the title from `title_pattern` ([[Configuration]]): "Fall 2026 Unstoppable".
 2. Refuses if an active sheet already has that title.
-3. Marks any active season of the **same tournament** as inactive (other tournaments are left
-   alone).
-4. Copies the template into the Shared Drive folder and tags it as the tournament's active season
-   ([[Season Discovery and Metadata]]).
-5. Creates the folder **"Fall 2026 Unstoppable Screenshots"** for [[reportmatch command]].
-6. Saves the season's metadata in the sheet, and writes the rank cap to a hidden **Bot Settings**
-   tab, where vetting reads it ([[Autovetter]]). Change it later with `/setrankcap`.
-7. Makes the sheet viewable by anyone with the link. If the Shared Drive forbids that, it warns
+3. Copies the template into the Shared Drive folder, tagged as the tournament's season but
+   **inactive** for now ([[Season Discovery and Metadata]]).
+4. Creates the folder **"Fall 2026 Unstoppable Screenshots"** for [[reportmatch command]].
+5. Saves the season's metadata in the sheet, writes the rank cap to a hidden **Bot Settings**
+   tab, where vetting reads it ([[Autovetter]]; change it later with `/setrankcap`), and adds an
+   empty [[Tiebreakers Tab]] (emptying one copied from the template).
+6. Marks the new sheet active.
+7. Only then marks any active season of the **same tournament** inactive (other tournaments are
+   left alone). If that fails, the reply warns: both stay active, so commands need the
+   `tournament` option, and with it they use the new (newest) season. Moving the old sheet out of
+   the seasons folder retires it.
+8. Makes the sheet viewable by anyone with the link. If the Shared Drive forbids that, it warns
    you to share by hand; the season is still created.
-8. Replies with the link and posts to the log channel.
+9. Replies with the link and posts to the log channel.
+
+If any of steps 4–6 fails, the half-made sheet is moved to the trash and the current season stays
+as it was, so the command can simply be run again.
 
 ## Needs
 `template_spreadsheet_id` set, from the [[Setup Template Command]].

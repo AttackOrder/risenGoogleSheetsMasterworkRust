@@ -30,7 +30,12 @@ error adds a hint to use a Shared Drive folder or switch to `oauth`.
 
 ## Requests and retries (`mod.rs`)
 `GoogleClient::send` attaches the token and **retries up to 5 times** with doubling back-off
-(starting at 0.8 s) on rate limits (429), server errors (5xx), timeouts and connection failures.
+(starting at 0.8 s):
+- always on rate limits (429) and connection failures (the request never reached Google);
+- on timeouts and server errors (5xx) only for requests that are safe to repeat: reads, writes
+  to fixed cells, and `batchUpdate`s without row, column, tab or metadata inserts, deletes or
+  moves. A timeout can come after Google already did the work, so copying a file, uploading a
+  screenshot or inserting rows is never sent twice; the command fails with the error instead.
 Other errors become `Google API error (<status>): <Google's message>`.
 
 ## Drive (`drive.rs`)
@@ -43,6 +48,7 @@ All calls pass `supportsAllDrives` so Shared Drives work.
 | `drive_update_app_properties` | mark seasons active/inactive ([[Season Discovery and Metadata]]) |
 | `drive_find_or_create_folder` | the season's screenshots folder |
 | `drive_upload` | multipart upload of a match screenshot ([[reportmatch command]]) |
+| `drive_trash` | trash a half-made season sheet when [[newseason command]] fails |
 | `drive_share_anyone_reader` | "anyone with the link can view" |
 
 `q_escape` escapes names for Drive queries (e.g. apostrophes in team names).

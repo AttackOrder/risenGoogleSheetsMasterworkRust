@@ -50,5 +50,6 @@ out each side of every match:
 - a pending label (`#3 Seed` before seeding, `TBD` until the feeder match is played);
 - a bye, which passes the other team straight through.
 
-Helpers: `find_match(a, b)` (the unplayed match between two teams), `next_match_for(team)` (used
-by [[Roster Lock]]), `final_match()` (to announce the champion).
+Helpers: `next_match_for(team)` (a team's next unplayed match, used by [[Roster Lock]] and to
+announce who a winner plays next), `final_match()` (to announce the champion). [[reportmatch command]]
+finds the reported match by round and teams.

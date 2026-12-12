@@ -13,7 +13,7 @@ use crate::sheet::teams::{Slot, TeamsTab};
 use crate::sheet;
 use anyhow::{bail, Context as _};
 use poise::serenity_prelude as serenity;
-use risen_shared::opgg;
+use risen_shared::{opgg, RiotId};
 
 #[derive(Debug, Clone, Copy, poise::ChoiceParameter)]
 pub enum RoleChoice {
@@ -94,20 +94,8 @@ async fn replace_slot(
         }
     }
 
-    // A player already on this team's bench can be promoted (their sub slot is freed).
-    let mut vacate: Option<Slot> = None;
-    for a in &accounts {
-        if let Some((t, s)) = tc.teams.who_has(a) {
-            let same_team = t.tag == team.tag;
-            if same_team && s == slot {
-                bail!("`{a}` is already {}'s {}", team.tag, slot.label());
-            } else if same_team && slot.is_starter() && !s.is_starter() {
-                vacate = Some(s);
-            } else {
-                bail!("`{a}` is already on {} ({})", t.tag, s.label());
-            }
-        }
-    }
+    // Checked now to fail fast, and again under the lock after vetting (which takes minutes).
+    roster_conflicts(&tc.teams, &team.tag, slot, &accounts)?;
 
     let (growth_clause, peak_rank, vet_text) = if overridden {
         (false, None, "⚠️ Vetting skipped: changed with `override`.".to_string())
@@ -139,6 +127,9 @@ async fn replace_slot(
     let _guard = data.lock(&season.spreadsheet_id).await;
     let teams = TeamsTab::load(&data.google, &season.spreadsheet_id, &region).await?;
     let team = teams.find_tag(&team.tag).context("the team is no longer on the sheet")?.clone();
+    // The roster may have changed while the player was being vetted.
+    let vacate = roster_conflicts(&teams, &team.tag, slot, &accounts)
+        .map_err(|e| anyhow::anyhow!("{e:#}. The roster changed while the player was being vetted; nothing was written."))?;
     let previous = team.players[slot.index()].text.clone();
     let color = if growth_clause { teams.legend.growth } else { teams.legend.new_player };
     let mut requests = vec![teams.player_cell_request(team.row, slot, &accounts, color, &region)];
@@ -179,12 +170,32 @@ async fn replace_slot(
     reply(ctx, format!("✅ {change}\n{vet_text}")).await
 }
 
+/// Whether `accounts` can go into `team_tag`'s `slot`. A player already on the same team's bench
+/// can be promoted to a starter slot: the bench slot to empty is returned.
+fn roster_conflicts(teams: &TeamsTab, team_tag: &str, slot: Slot, accounts: &[RiotId]) -> anyhow::Result<Option<Slot>> {
+    let mut vacate = None;
+    for a in accounts {
+        if let Some((t, s)) = teams.who_has(a) {
+            let same_team = t.tag == team_tag;
+            if same_team && s == slot {
+                bail!("`{a}` is already {team_tag}'s {}", slot.label());
+            } else if same_team && slot.is_starter() && !s.is_starter() {
+                vacate = Some(s);
+            } else {
+                bail!("`{a}` is already on {} ({})", t.tag, s.label());
+            }
+        }
+    }
+    Ok(vacate)
+}
+
 /// Report a match result with a screenshot. Either team's captain (or an admin) can report.
 #[poise::command(slash_command, guild_only, ephemeral)]
 #[allow(clippy::too_many_arguments)]
 pub async fn reportmatch(
     ctx: Context<'_>,
-    #[description = "Week number (1, 2…), quarterfinals, semifinals, finals, or tiebreaker1–3"] week: String,
+    #[description = "Week number (1, 2…), round of 12/16, quarterfinals, semifinals, finals, or tiebreaker1–3"]
+    week: String,
     #[description = "Screenshot of the final game's result"] screenshot: serenity::Attachment,
     #[description = "Tag of the team that won the series"] winning_team_tag: String,
     #[description = "Tag of the team that lost the series"] losing_team_tag: String,
@@ -203,8 +214,8 @@ pub async fn reportmatch(
     let admin = is_admin(ctx).await;
     let Some(stage) = Stage::parse(&week) else {
         bail!(
-            "Result not recorded: `{}` isn't a week. Use a week number (1, 2…), quarterfinals, semifinals, \
-             finals, or tiebreaker1–3.",
+            "Result not recorded: `{}` isn't a week. Use a week number (1, 2…), a playoff round (round of 12, \
+             quarterfinals, semifinals, finals…), or tiebreaker1–3.",
             week.trim()
         );
     };
@@ -235,6 +246,8 @@ pub async fn reportmatch(
     let mut tiebreaker_tab = None;
     let regular_needed = data.cfg.league.regular_best_of / 2 + 1;
     let schedule = ScheduleTab::load(&data.google, &id, season.meta.match_rows).await?;
+    // What the screenshot, reply and log call this match; playoff rounds use the bracket's name.
+    let mut stage_label = stage.to_string();
     match stage {
         Stage::Week(n) => {
             let Some(w) = schedule.weeks.get(n - 1) else {
@@ -261,16 +274,17 @@ pub async fn reportmatch(
             check_series_score(regular_needed, "regular-season", winning_team_record, losing_team_record)?;
             regular_target = Some((n - 1, m));
         }
-        Stage::Playoff(round_matches) => {
+        Stage::Playoff(wanted) => {
             let Some(playoff) = season.meta.playoff.as_ref().filter(|p| !p.seeds.is_empty()) else {
                 bail!("Result not recorded: the playoffs haven't been seeded yet.");
             };
-            let Some(round) = (0..playoff.rounds.len()).find(|&r| playoff.bracket_size >> (r + 1) == round_matches)
-            else {
-                let names: Vec<&str> =
-                    playoff.rounds.iter().map(|r| r.name.split(" (").next().unwrap_or(&r.name)).collect();
+            let names: Vec<String> =
+                playoff.rounds.iter().map(|r| r.name.split(" (").next().unwrap_or(&r.name).to_string()).collect();
+            let Some(round) = wanted.round_index(&names, playoff.bracket_size) else {
                 bail!("Result not recorded: this bracket has no {stage}. Its rounds are {}.", names.join(", "));
             };
+            stage_label = names[round].clone();
+            let stage = &stage_label;
             let bracket = BracketTab::load(&data.google, &id).await?;
             let mut results = bracket.results(playoff);
             let found = playoff.matches.iter().filter(|m| m.round == round && !playoff.is_bye_match(m)).find(|m| {
@@ -314,7 +328,6 @@ pub async fn reportmatch(
         }
     }
     // Upload the screenshot.
-    let stage_label = stage.to_string();
     let folder_id = match season.meta.screenshots_folder_id.clone() {
         Some(f) => f,
         None => {

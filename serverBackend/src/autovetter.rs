@@ -212,6 +212,22 @@ pub fn judge(player: &PlayerToVet, results: &[(RiotId, Result<AccountStats, Fetc
 
     let accounts: Vec<(&RiotId, &AccountStats)> =
         results.iter().filter_map(|(a, r)| r.as_ref().ok().map(|s| (a, s))).collect();
+    // A season peak whose season op.gg didn't name can't be placed: rather than ignore it (and
+    // perhaps approve a player whose peak is over the cap), send the player to a person.
+    let unplaced: Vec<String> = accounts
+        .iter()
+        .filter(|(_, s)| s.season_top.is_some() && s.current_season.is_none())
+        .map(|(a, _)| format!("`{a}`"))
+        .collect();
+    if !unplaced.is_empty() {
+        return verdict(
+            VetStatus::ManualReview,
+            format!(
+                "Couldn't tell which season op.gg's peak rank belongs to for {}. An admin needs to review.",
+                unplaced.join(", ")
+            ),
+        );
+    }
     let Some(&(first_id, first_stats)) = accounts.first() else {
         return verdict(VetStatus::ManualReview, "No accounts to check.".into());
     };
@@ -385,6 +401,19 @@ mod tests {
         let v = run(&["A#NA1"], vec![Ok(s())], &VetRules::for_split(2027));
         assert_eq!(v.status, VetStatus::Approved);
         assert!(v.reason.contains("no rank cap"), "{}", v.reason);
+    }
+
+    #[test]
+    fn unplaced_peak_goes_to_review() {
+        let mut s = stats(Some("Emerald 3 0"), Some("Diamond 2 0"), &[(2025, 300), (2026, 300)]);
+        s.current_season = None;
+        let v = run(&["Main#NA1"], vec![Ok(s)], &rules("Emerald 1"));
+        assert_eq!(v.status, VetStatus::ManualReview, "{}", v.reason);
+        assert!(v.reason.contains("`Main#NA1`"), "{}", v.reason);
+        // Without a peak there is nothing to place: the current rank decides as usual.
+        let mut s = stats(Some("Emerald 3 0"), None, &[(2025, 300), (2026, 300)]);
+        s.current_season = None;
+        assert_eq!(run(&["Main#NA1"], vec![Ok(s)], &rules("Emerald 1")).status, VetStatus::Approved);
     }
 
     #[test]

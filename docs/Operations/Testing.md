@@ -8,7 +8,7 @@ cargo test --workspace
 cargo clippy --workspace --all-targets
 ```
 
-Unit tests cover everything that doesn't need Discord or Google (39 tests):
+Unit tests cover everything that doesn't need Discord or Google (78 tests):
 
 | Area | File | What's checked |
 |---|---|---|
@@ -21,14 +21,37 @@ Unit tests cover everything that doesn't need Discord or Google (39 tests):
 | [[Playoffs and Seeding]] | `schedule/playoffs.rs` | qualifier table, seed order, the Fall 2026 6-team bracket, 12-team names and byes, Mythical group seeding, result parsing |
 | Sheet parsing | `sheet/teams.rs`, `schedule_tab.rs`, `bracket.rs` | template layouts parsed from sample grids (columns, groups, legend, links, week blocks, bracket positions); row reordering |
 | A1 helpers | `google/sheets.rs` | column letters and ranges |
+| Retries | `google/sheets.rs` | which `batchUpdate` requests are safe to send twice |
+| `/reportmatch` | `schedule/stage.rs`, `commands/captain.rs` | the `week` option (numbers, playoff rounds incl. `round of 12`, tiebreakers); possible series scores |
+| Tiebreakers, rank caps | `sheet/tiebreakers.rs`, `sheet/settings.rs` | the tab's layout and what's cleared; reading and writing caps |
+| [[Autovetter]] | `serverBackend/src/autovetter.rs`, `opgg_page.rs` | each rule, growth-clause re-checks, an op.gg peak without a season going to manual review; reading saved op.gg pages |
+| **Seasons running at once** | `multi_season_tests.rs` | see below |
+
+### Seasons running at once (`discordBot/src/multi_season_tests.rs`)
+Nine seasons of 2 to 16 teams (one or two groups, round robin and Swiss), plus a sweep of every
+team count from 2 to 20 in one group and split in two, both formats (70 more seasons), all
+through the same code `/generatematches`, `/reportmatch` and seeding use:
+- **Schedules** (`schedule/plan.rs`): group rows, week count, no team twice in a week, every
+  round-robin pair exactly once with blue/red within one, Swiss week 1 only, weekly dates on the
+  start's weekday that skip holidays, playoff dates after the season, default playoff size, and
+  bad requests (a one-team group, a playoff size above the team count) refused.
+- **Seasons played side by side**, week by week, with the stronger team always winning: Swiss
+  rounds paired from the standings (no rematches when the group has more teams than rounds),
+  W/L adding up, final standings in strength order, group winners seeded first, every bracket
+  round found by its name as typed in `/reportmatch`, byes for the top seeds, each match being
+  both teams' next match (what the [[Roster Lock]] reads), and the strongest team as champion.
+- **Picking a season** from the `tournament` option (name, title, none, unknown, two active of
+  one tournament) and **finding a captain's team** across seasons of different sizes.
+- **Write locks** are per sheet: another season's sheet can be edited while one is locked.
 
 ## Not covered by tests
 Anything that talks to Discord or Google: slash command handling, Drive copies and uploads, and the
 sheet edits themselves (inserting rows/columns, copying formatting, drawing the bracket). Check
 these on a **test season** before a real one:
-1. `/newseason … tournament_name:Test`
-2. add 6–8 teams with fake Riot IDs (run the backend with `VETTER=stub` so they're approved, or
-   use `override: True`)
+1. `/newseason … tournament_name:Test rank_cap:none` (a tournament with no config default needs
+   a cap before vetting works)
+2. add 6–8 teams with fake Riot IDs, then `/vet` them (run the backend with `VETTER=stub` so
+   they're approved); `/replacemember` and `/subin` also take `override: True`
 3. `/generatematches`, `/generatecodes`
 4. report every match, including a correction by an admin
 5. check standings order, bracket seeding and advancement, roster lock behaviour

@@ -2,7 +2,7 @@
 //! roster locks.
 
 use crate::commands::Data;
-use crate::schedule::pairing::{balance_sides, swiss_pairings};
+use crate::schedule::pairing::next_swiss_round;
 use crate::schedule::playoffs::{seed_teams, PlayoffResult};
 use crate::schedule::standings::{compute_stats, rank, TeamStats};
 use crate::schedule::Format;
@@ -12,7 +12,7 @@ use crate::sheet::schedule_tab::ScheduleTab;
 use crate::sheet::teams::TeamsTab;
 use anyhow::{Context, Result};
 use chrono::{DateTime, Duration, NaiveDate, TimeZone, Utc};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 pub fn date_label(d: NaiveDate) -> String {
     d.format("%B %-d").to_string()
@@ -129,24 +129,15 @@ async fn pair_swiss_round(
 ) -> Result<Vec<(String, String)>> {
     let teams = TeamsTab::load(&data.google, &season.spreadsheet_id, &data.cfg.league.region).await?;
     let mut all_pairs = Vec::new();
+    let earlier: Vec<Vec<(String, String)>> = schedule
+        .weeks
+        .iter()
+        .take(week)
+        .map(|w| w.matches.iter().filter(|m| m.is_pairing()).map(|m| (m.left.clone(), m.right.clone())).collect())
+        .collect();
     for group in &season.meta.group_rows {
         let ranked: Vec<String> = teams.teams_in_group(&group.letter).iter().map(|t| t.tag.clone()).collect();
-        let members: HashSet<&str> = ranked.iter().map(String::as_str).collect();
-        let mut played = Vec::new();
-        let mut blue: HashMap<String, i32> = HashMap::new();
-        let mut had_bye = HashSet::new();
-        for w in schedule.weeks.iter().take(week) {
-            let mut seen = HashSet::new();
-            for m in w.matches.iter().filter(|m| m.is_pairing() && members.contains(m.left.as_str())) {
-                played.push((m.left.clone(), m.right.clone()));
-                *blue.entry(m.left.clone()).or_default() += 1;
-                seen.insert(m.left.clone());
-                seen.insert(m.right.clone());
-            }
-            had_bye.extend(ranked.iter().filter(|t| !seen.contains(*t)).cloned());
-        }
-        let (mut pairs, _bye) = swiss_pairings(&ranked, &played, &had_bye);
-        balance_sides(&mut pairs, &mut blue, week);
+        let pairs = next_swiss_round(&ranked, &earlier, week);
         schedule
             .write_pairings(&data.google, &season.spreadsheet_id, week, group.offset, &pairs)
             .await?;

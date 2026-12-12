@@ -176,6 +176,29 @@ pub fn balance_sides(round: &mut [Pair], blue_counts: &mut HashMap<String, i32>,
     }
 }
 
+/// Pairs Swiss week `week` (0-based) for one group. `ranked` is the group's teams, best first;
+/// `earlier` holds every pairing of weeks `0..week` (other groups' are ignored). Avoids
+/// rematches, gives the bye to the lowest-ranked team without one, and balances sides.
+pub fn next_swiss_round(ranked: &[String], earlier: &[Vec<Pair>], week: usize) -> Vec<Pair> {
+    let members: HashSet<&str> = ranked.iter().map(String::as_str).collect();
+    let mut played = Vec::new();
+    let mut blue: HashMap<String, i32> = HashMap::new();
+    let mut had_bye = HashSet::new();
+    for pairs in earlier.iter().take(week) {
+        let mut seen = HashSet::new();
+        for (left, right) in pairs.iter().filter(|(l, _)| members.contains(l.as_str())) {
+            played.push((left.clone(), right.clone()));
+            *blue.entry(left.clone()).or_default() += 1;
+            seen.insert(left.clone());
+            seen.insert(right.clone());
+        }
+        had_bye.extend(ranked.iter().filter(|t| !seen.contains(*t)).cloned());
+    }
+    let (mut pairs, _bye) = swiss_pairings(ranked, &played, &had_bye);
+    balance_sides(&mut pairs, &mut blue, week);
+    pairs
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

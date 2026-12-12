@@ -15,9 +15,10 @@ The [[Setup Template Command]] replaces the old free-form tab with a table:
 | Nibbled#YUK | E4 83LP | Paradox Pandas | PP | 9/1/2026 |
 
 ## When rows are added
-Whenever the [[Autovetter]] returns `growth_clause: true` for a player who is then added by
-[[addteam command]], [[replacemember command]] or [[subin command]]. The row uses the player's
-main account, the vetter's `peak_rank` (may be blank), the team, and today's date. That player's
-cell on the Teams tab also gets the "Growth Clause" colour ([[Teams and Standings Tab]]).
+When `/checkgrowth` finds a rostered player now above the season's rank cap who isn't in the
+tracker yet ([[Autovetter]]). Vetting a new player never adds a row: a player over the cap is
+denied. The row uses the player's main account, the vetter's `peak_rank` (may be blank), the
+team, and today's date. That player's cell on the Teams tab also gets the "Growth Clause" colour
+([[Teams and Standings Tab]]).
 
 Rows are never removed automatically.

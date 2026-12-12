@@ -21,8 +21,8 @@ These need doing before the bot runs a live league.
 - [ ] **Run `/vet` from Discord on a real roster.** The op.gg vetter has been tested directly
   against the backend, not yet through the bot ([[vet command]], [[Autovetter]]). If op.gg shows
   bot checks, names stay purple for manual review.
-- [ ] **Set `gm_cutoff_lp`** in `config.toml` before a Mythical season; until then its rank cap is
-  "none" ([[Configuration]]).
+- [ ] **Set `gm_cutoff_lp`** in `config.toml` before a Mythical season; until then vetting for
+  a `GM cutoff` season is refused ([[Configuration]]).
 - [ ] **Add this season's major-event blackouts** (Worlds, MSI…) to `config.toml`
   ([[Calendar and Holidays]]).
 

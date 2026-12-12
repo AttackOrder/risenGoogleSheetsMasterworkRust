@@ -293,7 +293,7 @@ impl GoogleClient {
             "valueInputOption": if user_entered { "USER_ENTERED" } else { "RAW" },
             "data": data.into_iter().map(|(range, values)| json!({ "range": range, "values": values })).collect::<Vec<_>>()
         });
-        self.post(&format!("{SHEETS}/{spreadsheet_id}/values:batchUpdate"), &[], &body)
+        self.post_idempotent(&format!("{SHEETS}/{spreadsheet_id}/values:batchUpdate"), &[], &body)
             .await
             .context("writing values")?;
         Ok(())
@@ -303,7 +303,7 @@ impl GoogleClient {
         if ranges.is_empty() {
             return Ok(());
         }
-        self.post(
+        self.post_idempotent(
             &format!("{SHEETS}/{spreadsheet_id}/values:batchClear"),
             &[],
             &json!({ "ranges": ranges }),
@@ -317,12 +317,13 @@ impl GoogleClient {
         if requests.is_empty() {
             return Ok(Value::Null);
         }
-        self.post(
-            &format!("{SHEETS}/{spreadsheet_id}:batchUpdate"),
-            &[],
-            &json!({ "requests": requests }),
-        )
-        .await
+        let url = format!("{SHEETS}/{spreadsheet_id}:batchUpdate");
+        let body = json!({ "requests": requests });
+        if requests.iter().all(is_repeatable) {
+            self.post_idempotent(&url, &[], &body).await
+        } else {
+            self.post(&url, &[], &body).await
+        }
         .context("updating the sheet")
     }
 
@@ -330,7 +331,7 @@ impl GoogleClient {
     pub async fn metadata_get(&self, spreadsheet_id: &str, key: &str) -> Result<Option<(i64, String)>> {
         let body = json!({ "dataFilters": [{ "developerMetadataLookup": { "metadataKey": key } }] });
         let v = self
-            .post(&format!("{SHEETS}/{spreadsheet_id}/developerMetadata:search"), &[], &body)
+            .post_idempotent(&format!("{SHEETS}/{spreadsheet_id}/developerMetadata:search"), &[], &body)
             .await?;
         Ok(v["matchedDeveloperMetadata"].as_array().and_then(|list| {
             list.iter().find_map(|m| {
@@ -360,6 +361,24 @@ impl GoogleClient {
     }
 }
 
+/// Whether doing this batchUpdate request twice leaves the sheet as doing it once. Requests
+/// that add, remove or move rows, columns, tabs or metadata don't.
+fn is_repeatable(request: &Value) -> bool {
+    const NOT_REPEATABLE: [&str; 10] = [
+        "insertDimension",
+        "appendDimension",
+        "deleteDimension",
+        "moveDimension",
+        "insertRange",
+        "deleteRange",
+        "appendCells",
+        "addSheet",
+        "duplicateSheet",
+        "createDeveloperMetadata",
+    ];
+    request.as_object().is_some_and(|o| o.keys().all(|k| !NOT_REPEATABLE.contains(&k.as_str())))
+}
+
 fn parse_props(p: &Value) -> SheetProps {
     SheetProps {
         sheet_id: p["sheetId"].as_i64().unwrap_or(0),
@@ -376,6 +395,15 @@ fn encode_path(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeatable_requests() {
+        assert!(is_repeatable(&json!({ "updateCells": {} })));
+        assert!(is_repeatable(&json!({ "copyPaste": {} })));
+        assert!(!is_repeatable(&json!({ "insertDimension": {} })));
+        assert!(!is_repeatable(&json!({ "addSheet": {} })));
+        assert!(!is_repeatable(&json!({ "moveDimension": {} })));
+    }
 
     #[test]
     fn column_letters() {

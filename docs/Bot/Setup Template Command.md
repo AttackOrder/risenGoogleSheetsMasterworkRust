@@ -28,8 +28,9 @@ Step-by-step use is in the [[Setup Guide]].
    qualification note. Round headers stay; [[generatematches command]] redraws the rest.
 5. **TOURNAMENT CODES**: leaves only the "Codes" title and the "Matchup | Game 1…" header.
 6. **GC Tracker**: clears it and writes the header `Player | Peak Rank | Team | Tag | Added`.
-7. **Every tab**: removes Google cell notes (the corner triangles) and stray text in A1.
-8. Prints the new id to put in `config.toml` as `template_spreadsheet_id`.
+7. **Tiebreakers** (if the source sheet has the tab): empties the result rows; the labels stay.
+8. **Every tab**: removes Google cell notes (the corner triangles) and stray text in A1.
+9. Prints the new id to put in `config.toml` as `template_spreadsheet_id`.
 
 Formatting, colours, the legend, and the Discord and rules links stay. Add any notes you want
 every season to have by editing the template afterwards; each new season copies whatever it

@@ -4,19 +4,17 @@ use super::{log, reply, require_admin, Context, Error};
 use risen_shared::vetting::VetStatus;
 use crate::league::{self, date_label};
 use crate::riot_codes::CodeRequest;
-use crate::schedule::pairing::{
-    balance_round_robin, balance_sides, default_swiss_rounds, round_robin, swiss_first_round, Pair,
-};
-use crate::schedule::playoffs::{build_bracket, default_qualifiers, PlayoffResult};
+use crate::schedule::plan::{plan_season, PlanRequest, SchedulePlan};
+use crate::schedule::playoffs::{build_bracket, PlayoffResult};
 use crate::schedule::Format;
-use crate::season::{self, GroupRows, SeasonMeta};
+use crate::season::{self, SeasonMeta};
 use crate::sheet::bracket::BracketTab;
 use crate::sheet::schedule_tab::{ScheduleTab, WeekPlan};
 use crate::sheet::teams::{NewTeam, PlayerCell, Slot, TeamRow, TeamsTab, PLAYER_SLOTS};
 use crate::sheet::settings::{self as sheet_settings, CapSetting, StoredCap};
 use crate::sheet::{self, CodeRow};
 use anyhow::{bail, Context as _};
-use chrono::{Duration, NaiveDate};
+use chrono::{Datelike, NaiveDate};
 use poise::serenity_prelude as serenity;
 use risen_shared::{opgg, RiotId};
 use std::collections::HashMap;
@@ -43,61 +41,87 @@ pub async fn newseason(
     }
     let (season_name, tournament) = (season.trim().to_string(), tournament_name.trim().to_string());
     // The cap is stored in the sheet; vetting reads it from there, whatever the sheet is called.
+    // No cap at all (rather than `none`) makes vetting refuse until an admin sets one.
     let (cap, cap_source) = match rank_cap.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        Some(text) => (parse_cap(text)?, "set with `rank_cap`".to_string()),
+        Some(text) => (Some(parse_cap(text)?), "set with `rank_cap`".to_string()),
         None => match cfg.vetting.default_cap_for(&tournament) {
-            Some(cap) => (cap, format!("the config default for {tournament}")),
+            Some(cap) => (Some(cap), format!("the config default for {tournament}")),
             None => (
-                CapSetting::NoCap,
-                format!("⚠️ {tournament} has no default in `[vetting.rank_caps]`, so there is no cap; set one with /setrankcap"),
+                None,
+                format!(
+                    "⚠️ {tournament} has no default in `[vetting.rank_caps]`. Vetting is refused until you set a cap \
+                     with /setrankcap (`none` for no cap)"
+                ),
             ),
         },
     };
+    let cap_text = cap.map(|c| c.to_string()).unwrap_or_else(|| "not set".into());
     let title = cfg.season_title(&season_name, year, &tournament);
 
     let active = season::active_season_files(&data.google, cfg).await?;
     if active.iter().any(|f| f.name.eq_ignore_ascii_case(&title)) {
         bail!("an active sheet named `{title}` already exists");
     }
-    let key = season::tournament_key(&tournament);
-    let mut retired = Vec::new();
-    for f in active.iter().filter(|f| f.app_properties.get(season::PROP_TOURNAMENT) == Some(&key)) {
-        data.google
-            .drive_update_app_properties(&f.id, &season::season_properties(&tournament, false))
-            .await?;
-        retired.push(f.name.clone());
-    }
-
+    // The copy starts inactive, so a failure while setting it up leaves the current season
+    // running. It is switched on, and the tournament's previous season off, only at the end.
     let file = data
         .google
         .drive_copy(
             &cfg.google.template_spreadsheet_id,
             &title,
             &cfg.google.shared_folder_id,
-            &season::season_properties(&tournament, true),
+            &season::season_properties(&tournament, false),
         )
         .await?;
-    let folder = data
-        .google
-        .drive_find_or_create_folder(&format!("{title} Screenshots"), &cfg.google.shared_folder_id)
-        .await?;
-    let new_season = season::Season {
-        spreadsheet_id: file.id.clone(),
-        title: title.clone(),
-        url: file.web_view_link.clone().unwrap_or_else(|| season::spreadsheet_url(&file.id)),
-        meta: SeasonMeta {
-            tournament: tournament.clone(),
-            season: season_name,
-            year,
-            screenshots_folder_id: Some(folder.id),
-            ..Default::default()
-        },
+    let set_up = async {
+        let folder = data
+            .google
+            .drive_find_or_create_folder(&format!("{title} Screenshots"), &cfg.google.shared_folder_id)
+            .await?;
+        let new_season = season::Season {
+            spreadsheet_id: file.id.clone(),
+            title: title.clone(),
+            url: file.web_view_link.clone().unwrap_or_else(|| season::spreadsheet_url(&file.id)),
+            meta: SeasonMeta {
+                tournament: tournament.clone(),
+                season: season_name.clone(),
+                year,
+                screenshots_folder_id: Some(folder.id),
+                ..Default::default()
+            },
+        };
+        new_season.save_meta(&data.google).await?;
+        // Always written: a cap left in the template must not carry over.
+        sheet_settings::write_rank_cap(&data.google, &file.id, cap).await?;
+        sheet::tiebreakers::reset_tab(&data.google, &file.id).await?;
+        data.google
+            .drive_update_app_properties(&file.id, &season::season_properties(&tournament, true))
+            .await?;
+        anyhow::Ok(new_season)
     };
-    new_season.save_meta(&data.google).await?;
-    sheet_settings::write_rank_cap(&data.google, &file.id, cap).await?;
-    sheet::tiebreakers::ensure_tab(&data.google, &file.id).await?;
+    let new_season = match set_up.await {
+        Ok(s) => s,
+        Err(e) => {
+            let cleanup = match data.google.drive_trash(&file.id).await {
+                Ok(()) => "The half-made sheet was moved to the trash.".to_string(),
+                Err(te) => format!("The half-made sheet `{title}` couldn't be trashed ({te}); delete it by hand."),
+            };
+            bail!("setting up the new sheet failed: {e:#}. {cleanup} The current season is unchanged.");
+        }
+    };
 
-    let mut notes = vec![format!("Rank cap: **{cap}** ({cap_source}).")];
+    // Now retire the tournament's previous season(s).
+    let key = season::tournament_key(&tournament);
+    let mut retired = Vec::new();
+    let mut retire_failed = Vec::new();
+    for f in active.iter().filter(|f| f.app_properties.get(season::PROP_TOURNAMENT) == Some(&key)) {
+        match data.google.drive_update_app_properties(&f.id, &season::season_properties(&tournament, false)).await {
+            Ok(()) => retired.push(f.name.clone()),
+            Err(e) => retire_failed.push(format!("{} ({e})", f.name)),
+        }
+    }
+
+    let mut notes = vec![format!("Rank cap: **{cap_text}** ({cap_source}).")];
     if let Err(e) = data.google.drive_share_anyone_reader(&file.id).await {
         tracing::warn!("could not share {title} publicly: {e:#}");
         notes.push(format!(
@@ -108,9 +132,17 @@ pub async fn newseason(
     if !retired.is_empty() {
         notes.push(format!("Previous {tournament} season(s) are no longer active: {}", retired.join(", ")));
     }
+    if !retire_failed.is_empty() {
+        notes.push(format!(
+            "⚠️ Couldn't mark the previous season(s) inactive: {}. Commands without the `tournament` option \
+             will ask for it; with it they use the new season. To retire the old sheet, move it out of the \
+             seasons folder.",
+            retire_failed.join(", ")
+        ));
+    }
     log(
         ctx,
-        format!("📄 New season **{title}** created by {} (rank cap {cap}): {}", ctx.author().name, new_season.url),
+        format!("📄 New season **{title}** created by {} (rank cap {cap_text}): {}", ctx.author().name, new_season.url),
     )
     .await;
     reply(ctx, format!("Created **{title}**: {}\n{}", new_season.url, notes.join("\n"))).await
@@ -291,6 +323,10 @@ pub async fn generatematches(
     #[min = 1]
     #[max = 12]
     start_month: u32,
+    #[description = "Year of the first match (default: the nearest such date to today)"]
+    #[min = 2000]
+    #[max = 2100]
+    start_year: Option<i32>,
     #[description = "Round robin (default) or Swiss"] format: Option<Format>,
     #[description = "Swiss only: number of rounds"]
     #[min = 1]
@@ -311,8 +347,13 @@ pub async fn generatematches(
     let _guard = data.lock(&season.spreadsheet_id).await;
     let id = season.spreadsheet_id.clone();
 
-    let start = NaiveDate::from_ymd_opt(season.meta.year, start_month, start_day)
-        .with_context(|| format!("{start_month}/{start_day}/{} is not a real date", season.meta.year))?;
+    let today = data.today();
+    let start = match start_year {
+        Some(y) => NaiveDate::from_ymd_opt(y, start_month, start_day)
+            .with_context(|| format!("{start_month}/{start_day}/{y} is not a real date"))?,
+        None => nearest_date(today, start_month, start_day)
+            .with_context(|| format!("{start_month}/{start_day} is not a real date"))?,
+    };
     let format = format.unwrap_or(Format::RoundRobin);
 
     let schedule = ScheduleTab::load(&data.google, &id, season.meta.match_rows).await?;
@@ -320,83 +361,69 @@ pub async fn generatematches(
         bail!("the schedule already has results. Run again with `overwrite: True` to replace it.");
     }
 
-    // Tidy the Teams tab (drop empty rows), then read the groups.
-    let teams = TeamsTab::load(&data.google, &id, region).await?;
-    data.google.batch_update(&id, teams.delete_empty_rows_requests()).await?;
+    // Work out everything first; the sheet is only changed once every check has passed.
     let teams = TeamsTab::load(&data.google, &id, region).await?;
     let groups: Vec<(String, Vec<String>)> = teams
         .active_groups()
         .iter()
         .map(|g| (g.letter.clone(), teams.teams_in_group(&g.letter).iter().map(|t| t.tag.clone()).collect()))
         .collect();
-    if groups.is_empty() {
-        bail!("no teams are registered yet");
-    }
-    if let Some((letter, _)) = groups.iter().find(|(_, t)| t.len() < 2) {
-        bail!("{} {letter} needs at least two teams", teams.group_word);
-    }
-    let total_teams: usize = groups.iter().map(|(_, t)| t.len()).sum();
-    let largest = groups.iter().map(|(_, t)| t.len()).max().unwrap_or(0);
-
-    // Pairings per group.
-    let swiss_count = swiss_rounds.map(|r| r as usize).unwrap_or_else(|| default_swiss_rounds(largest));
-    let mut group_rounds: Vec<Vec<Vec<Pair>>> = Vec::new();
-    for (_, tags) in &groups {
-        let rounds = match format {
-            Format::RoundRobin => {
-                let mut rounds = round_robin(tags);
-                balance_round_robin(tags, &mut rounds);
-                rounds
-            }
-            Format::Swiss => {
-                let (mut first, _bye) = swiss_first_round(tags);
-                balance_sides(&mut first, &mut HashMap::new(), 0);
-                let mut rounds = vec![first];
-                rounds.resize(swiss_count, Vec::new());
-                rounds
-            }
-        };
-        group_rounds.push(rounds);
-    }
-    let weeks = group_rounds.iter().map(Vec::len).max().unwrap_or(0);
-    let mut group_rows = Vec::new();
-    let mut offset = 0;
-    for (letter, tags) in &groups {
-        group_rows.push(GroupRows { letter: letter.clone(), offset, count: tags.len() / 2 });
-        offset += tags.len() / 2;
-    }
-    let rows = offset;
-
-    let (dates, skipped) = data.calendar.weekly_dates(start, weeks);
-    let plans: Vec<WeekPlan> = (0..weeks)
-        .map(|w| {
-            let mut matches = vec![None; rows];
-            for (g, rounds) in group_rounds.iter().enumerate() {
-                if let Some(round) = rounds.get(w) {
-                    for (i, pair) in round.iter().enumerate() {
-                        matches[group_rows[g].offset + i] = Some(pair.clone());
-                    }
-                }
-            }
-            WeekPlan { date_text: date_label(dates[w]), matches }
-        })
+    let plan = plan_season(
+        &PlanRequest {
+            groups: &groups,
+            group_word: &teams.group_word,
+            format,
+            swiss_rounds: swiss_rounds.map(|r| r as usize),
+            playoff_teams: playoff_teams.map(|k| k as usize),
+            start,
+        },
+        &data.calendar,
+    )?;
+    let bracket_size = plan.bracket_size();
+    let SchedulePlan {
+        weeks: week_matches,
+        dates,
+        skipped,
+        group_rows,
+        rows,
+        swiss_rounds: swiss_count,
+        qualifiers,
+        playoff_dates,
+        playoff_skipped,
+    } = plan;
+    let weeks = week_matches.len();
+    let last_regular = *dates.last().context("no regular-season dates")?;
+    let plans: Vec<WeekPlan> = week_matches
+        .into_iter()
+        .zip(&dates)
+        .map(|(matches, d)| WeekPlan { date_text: date_label(*d), matches })
         .collect();
-    schedule.write_plan(&data.google, &id, &plans, rows).await?;
 
     // Playoff bracket slots.
-    let qualifiers = playoff_teams.map(|k| k as usize).unwrap_or_else(|| default_qualifiers(total_teams));
-    if qualifiers < 2 || qualifiers > total_teams {
-        bail!("playoff teams must be between 2 and the number of teams ({total_teams})");
-    }
-    let bracket_size = qualifiers.next_power_of_two();
-    let playoff_rounds = bracket_size.trailing_zeros() as usize;
-    let last_regular = *dates.last().context("no regular-season dates")?;
-    let (playoff_dates, playoff_skipped) =
-        data.calendar.weekly_dates(last_regular + Duration::days(7), playoff_rounds);
     let bracket_tab = BracketTab::load(&data.google, &id).await?;
     let playoff = build_bracket(qualifiers, data.cfg.league.playoff_best_of, &playoff_dates, |r, j| {
         bracket_tab.cell_for(r, j)
     });
+
+    // Every check has passed: tidy the Teams tab (drop empty rows) and write the schedule.
+    let tidy = teams.delete_empty_rows_requests();
+    let teams = if tidy.is_empty() {
+        teams
+    } else {
+        data.google.batch_update(&id, tidy).await?;
+        TeamsTab::load(&data.google, &id, region).await?
+    };
+    schedule.write_plan(&data.google, &id, &plans, rows).await?;
+    // Store the new schedule's shape at once, so the sheet and the season data agree even if
+    // the bracket step below fails.
+    season.meta.format = Some(format);
+    season.meta.swiss_rounds = (format == Format::Swiss).then_some(swiss_count);
+    season.meta.match_dates = dates.clone();
+    season.meta.match_rows = Some(rows.max(1));
+    season.meta.group_rows = group_rows;
+    season.meta.playoff = None;
+    season.save_meta(&data.google).await?;
+
     let byes = bracket_size - qualifiers;
     let mut note = if groups.len() > 1 && qualifiers.is_multiple_of(groups.len()) {
         format!("Top {} teams from each group qualify for playoffs.", qualifiers / groups.len())
@@ -430,11 +457,6 @@ pub async fn generatematches(
             .await?;
     }
 
-    season.meta.format = Some(format);
-    season.meta.swiss_rounds = (format == Format::Swiss).then_some(swiss_count);
-    season.meta.match_dates = dates.clone();
-    season.meta.match_rows = Some(rows.max(1));
-    season.meta.group_rows = group_rows;
     season.meta.playoff_teams_override = playoff_teams.map(|k| k as usize);
     season.meta.playoff = Some(playoff.clone());
     season.save_meta(&data.google).await?;
@@ -443,9 +465,15 @@ pub async fn generatematches(
         "✅ **{}**: {} schedule, {weeks} weeks from {} to {}.\n",
         season.title,
         if format == Format::Swiss { "Swiss" } else { "round-robin" },
-        date_label(dates[0]),
-        date_label(last_regular)
+        dates[0].format("%B %-d, %Y"),
+        last_regular.format("%B %-d, %Y")
     );
+    if dates[0] < today {
+        msg.push_str(&format!(
+            "⚠️ The first week ({}) is in the past. If that's wrong, run again with `start_year`.\n",
+            dates[0].format("%B %-d, %Y")
+        ));
+    }
     if format == Format::Swiss {
         msg.push_str("Week 1 is paired; each later round is paired when the week before it is fully reported.\n");
     }
@@ -462,6 +490,14 @@ pub async fn generatematches(
     msg.push_str(&season.url);
     log(ctx, format!("📅 Schedule generated for **{}** by {}.", season.title, ctx.author().name)).await;
     reply(ctx, msg).await
+}
+
+/// The date with this month and day nearest to `today` (last year, this year or next year), so
+/// a December start for a "Winter 2027" season lands in this December, not next year's.
+fn nearest_date(today: NaiveDate, month: u32, day: u32) -> Option<NaiveDate> {
+    (today.year() - 1..=today.year() + 1)
+        .filter_map(|y| NaiveDate::from_ymd_opt(y, month, day))
+        .min_by_key(|d| (*d - today).num_days().abs())
 }
 
 fn join_and(items: &[String]) -> String {
@@ -655,13 +691,18 @@ pub async fn checkgrowth(
             .collect();
         let _guard = data.lock(&season.spreadsheet_id).await;
         let fresh = TeamsTab::load(&data.google, &season.spreadsheet_id, &region).await?;
-        let Some(row) = fresh.find_tag(&t.tag).map(|r| r.row) else { continue };
         let mut lines = Vec::new();
         let mut requests = Vec::new();
+        let Some(now) = fresh.find_tag(&t.tag) else { continue };
         for ((slot, accounts), v) in slots.iter().zip(&resp.players) {
             let main = accounts[0].to_string();
+            // Only mark a cell that still holds the player who was re-checked.
+            if now.players[slot.index()].text != t.players[slot.index()].text {
+                lines.push(format!("↷ {} `{main}`: changed while checking; left alone.", slot.label()));
+                continue;
+            }
             if v.growth_clause && !tracked.contains(&main.to_lowercase()) {
-                requests.push(fresh.player_color_request(row, *slot, fresh.legend.growth));
+                requests.push(fresh.player_color_request(now.row, *slot, fresh.legend.growth));
                 sheet::append_gc_row(
                     &data.google,
                     &season.spreadsheet_id,
@@ -708,7 +749,7 @@ pub async fn setrankcap(
     let season = season::resolve(&data.google, &data.cfg, tournament.as_deref()).await?;
     let previous = {
         let _guard = data.lock(&season.spreadsheet_id).await;
-        sheet_settings::write_rank_cap(&data.google, &season.spreadsheet_id, cap).await?
+        sheet_settings::write_rank_cap(&data.google, &season.spreadsheet_id, Some(cap)).await?
     };
     let previous = match previous {
         StoredCap::Set(p) => p.to_string(),
@@ -718,7 +759,7 @@ pub async fn setrankcap(
     let mut text = format!("Rank cap for **{}** is now **{cap}** (was {previous}).", season.title);
     if let Err(why) = cap.resolve(data.cfg.vetting.gm_cutoff_lp) {
         if cap != CapSetting::NoCap {
-            text.push_str(&format!("\n⚠️ {why}"));
+            text.push_str(&format!("\n⚠️ {why}; vetting is refused until it is."));
         }
     }
     log(ctx, format!("🎚️ {text} Set by {}.", ctx.author().name)).await;
@@ -775,7 +816,9 @@ pub async fn vet(
         start.push_str(&format!("\n⚠️ {note}"));
     }
     reply(ctx, &start).await?;
-    log(ctx, format!("🔎 Vetting {total} name(s) on {}{scope}, started by {}.", season.title, ctx.author().name)).await;
+    let cap_line = cap_note.as_ref().map(|n| format!("\n⚠️ {n}")).unwrap_or_default();
+    log(ctx, format!("🔎 Vetting {total} name(s) on {}{scope}, started by {}.{cap_line}", season.title, ctx.author().name))
+        .await;
 
     let (mut passed, mut failed, mut held) = (0, 0, 0);
     for (t, pending) in &queue {
@@ -865,6 +908,17 @@ pub async fn vet(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn start_date_nearest_to_today() {
+        let d = |y, m, day| NaiveDate::from_ymd_opt(y, m, day).unwrap();
+        let today = d(2026, 12, 11);
+        assert_eq!(nearest_date(today, 12, 20), Some(d(2026, 12, 20)));
+        assert_eq!(nearest_date(today, 1, 9), Some(d(2027, 1, 9)));
+        assert_eq!(nearest_date(today, 9, 12), Some(d(2026, 9, 12)), "a recent past start stays this year");
+        assert_eq!(nearest_date(d(2027, 1, 5), 12, 28), Some(d(2026, 12, 28)));
+        assert_eq!(nearest_date(today, 2, 30), None);
+    }
 
     #[test]
     fn multi_link_roster_order() {

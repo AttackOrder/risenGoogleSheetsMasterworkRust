@@ -16,7 +16,7 @@ flowchart LR
     U[Admins and captains] -- slash commands --> B[risen-bot]
     B -- POST /vet --> V[risen-backend]
     V --> A[Autovetter<br/>op.gg rules]
-    A --> S[selenium Chrome] --> O[op.gg]
+    A --> C[selenium Chrome] --> O[op.gg]
     B -- Sheets v4 --> S[(Season sheet)]
     B -- Drive v3 --> D[(Shared Drive folder<br/>sheets + screenshots)]
     B -- messages --> L[Log channel]
@@ -25,8 +25,8 @@ flowchart LR
 ```
 
 ## Who talks to what
-- Only the bot talks to Discord and Google. It authenticates to Google as a **service
-  account** (see [[Google API Client]]).
+- Only the bot talks to Discord and Google. It signs in to Google as a **service account** or,
+  with `auth = "oauth"`, as a regular Google account (see [[Google API Client]]).
 - The backend does not touch Google. It answers `POST /vet` and will later receive Riot's game
   result callbacks (see [[Riot Tournament Codes]]).
 - Bot and backend share a secret (`VET_API_KEY`) sent as a bearer token.
@@ -48,16 +48,13 @@ sequenceDiagram
     Admin->>Bot: /addteam …
     Bot->>Bot: parse every player (op.gg links, Riot IDs)
     Bot->>Sheet: read Teams tab (duplicates?)
-    Bot->>Back: POST /vet (all players)
+    Bot->>Sheet: write team row, players purple (not vetted yet)
+    Bot-->>Admin: confirmation
+    Admin->>Bot: /vet
+    Bot->>Back: POST /vet (one team at a time)
     Back-->>Bot: verdicts
-    alt any player denied
-        Bot-->>Admin: private reply, reason per player
-    else all approved
-        Bot->>Sheet: write team row (colours, links)
-        Bot->>Sheet: GC Tracker rows (growth clause)
-        Bot-->>Admin: confirmation
-        Bot->>Bot: post to log channel
-    end
+    Bot->>Sheet: passed → Rostered Player colour, failed → red + reason note
+    Bot->>Bot: post results to log channel
 ```
 
 See [[addteam command]] and [[reportmatch command]] for the two biggest flows.
@@ -65,7 +62,7 @@ See [[addteam command]] and [[reportmatch command]] for the two biggest flows.
 ## Bot source map (`discordBot/src/`)
 | File / folder | Note |
 |---|---|
-| `main.rs` | entry point; `setup-template` subcommand ([[Setup Template Command]]) |
+| `main.rs` | entry point; `setup-template` ([[Setup Template Command]]) and `google-login` ([[Google API Client]]) subcommands |
 | `config.rs` | [[Configuration]] |
 | `google/` | [[Google API Client]] |
 | `season.rs` | [[Season Discovery and Metadata]] |

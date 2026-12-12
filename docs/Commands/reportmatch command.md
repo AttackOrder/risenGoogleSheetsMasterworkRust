@@ -13,7 +13,7 @@ tags: [command, captain]
 
 | Option | Required | Meaning |
 |---|---|---|
-| `week` | yes, first | `1`, `2`… (or `week 3`), `quarterfinals`, `semifinals`, `finals`, or `tiebreaker1`–`tiebreaker3`. Also accepted: `qf`, `semis`, `final`, `round of 16`, `tiebreaker 2`, `tb2`; any case |
+| `week` | yes, first | `1`, `2`… (or `week 3`), `quarterfinals`, `semifinals`, `finals`, `round of N` (the bracket's own name, e.g. `round of 12`, or its size, `round of 16`), or `tiebreaker1`–`tiebreaker3`. Also accepted: `qf`, `semis`, `final`, `tiebreaker 2`, `tb2`; any case |
 | `screenshot` | yes | an image of the result |
 | `winning_team_tag` / `losing_team_tag` | yes | team tags |
 | `winning_team_record` / `losing_team_record` | yes | **games won in the series**, e.g. 2 and 1 |
@@ -27,8 +27,8 @@ flowchart TD
     W -- number --> D[Their match in that week]
     W -- playoff round --> P[Their match in that round]
     W -- tiebreaker N --> T[Row N of the Tiebreakers tab]
-    D --> E2[Score: winner exactly 2, loser at most 1]
-    P --> E[Score: winner exactly 3, loser at most 2]
+    D --> E2[Score: winner exactly 2, loser at most 1 in a best of 3]
+    P --> E[Score: winner exactly 3, loser at most 2 in a best of 5]
     T --> E3[Score: 1-0, or a regular-season score]
     E2 --> U[Upload screenshot]
     E --> U
@@ -41,8 +41,12 @@ flowchart TD
     WB --> L
     WT --> L
 ```
-Every check happens before the screenshot is uploaded, so a rejected report changes nothing; the
-reply starts with "Result not recorded" and says why.
+Every check happens before the screenshot is uploaded, so a rejected report changes nothing and
+the reply says why. Problems with the result itself (unknown week, wrong teams for that week or
+round, impossible score, already reported) start with "Result not recorded".
+
+Series lengths come from `regular_best_of` (default 3) and `playoff_best_of` (default 5) in the
+[[Configuration]].
 
 ## Finding the match
 - **Week N**: the match between the two teams in that week. If they don't play that week, the

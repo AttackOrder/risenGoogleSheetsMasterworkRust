@@ -20,9 +20,9 @@ extra lines first make every team's line count even, which is what makes the gua
 ## Swiss
 Chosen with `format: Swiss` on [[generatematches command]].
 - **Rounds**: `swiss_rounds` option, or by default ceil(log₂(teams)), e.g. 3 for 8 teams,
-  4 for 9–16.
+  4 for 9–16. With groups, the largest group sets the count, and every group plays that many.
 - **Week 1** (`swiss_first_round`): the top half plays the bottom half in sheet order
-  (registration order): 1 v 5, 2 v 6, 3 v 7, 4 v 8.
+  (registration order): 1 v 5, 2 v 6, 3 v 7, 4 v 8. With an odd count the last team sits out.
 - **Later weeks** (`swiss_pairings`): teams are ranked by standings and paired with the next
   team they haven't played yet, searching with backtracking to avoid any rematch. If no
   rematch-free pairing exists, adjacent teams are paired.

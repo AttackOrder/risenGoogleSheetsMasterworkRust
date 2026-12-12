@@ -4,6 +4,7 @@ mod admin;
 mod captain;
 
 use crate::config::{self, Config};
+use crate::google::drive::DriveFile;
 use crate::google::GoogleClient;
 use crate::riot_codes::{CodeProvider, DummyCodeProvider};
 use crate::schedule::calendar::Calendar;
@@ -31,7 +32,19 @@ pub struct Data {
     pub calendar: Calendar,
     pub tz: Tz,
     pub match_time: NaiveTime,
-    locks: std::sync::Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    locks: SheetLocks,
+}
+
+/// One async mutex per spreadsheet, so edits to one sheet never interleave while different
+/// seasons' sheets are edited independently.
+#[derive(Default)]
+pub struct SheetLocks(std::sync::Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>);
+
+impl SheetLocks {
+    pub async fn lock(&self, spreadsheet_id: &str) -> tokio::sync::OwnedMutexGuard<()> {
+        let m = self.0.lock().expect("lock map poisoned").entry(spreadsheet_id.to_string()).or_default().clone();
+        m.lock_owned().await
+    }
 }
 
 impl Data {
@@ -50,14 +63,7 @@ impl Data {
 
     /// Serialises edits to one spreadsheet so two commands never interleave writes.
     pub async fn lock(&self, spreadsheet_id: &str) -> tokio::sync::OwnedMutexGuard<()> {
-        let m = self
-            .locks
-            .lock()
-            .expect("lock map poisoned")
-            .entry(spreadsheet_id.to_string())
-            .or_default()
-            .clone();
-        m.lock_owned().await
+        self.locks.lock(spreadsheet_id).await
     }
 
     pub fn today(&self) -> NaiveDate {
@@ -234,21 +240,22 @@ pub async fn vet_players(
 /// error, so a typo never silently means "no cap".
 pub async fn vet_rules(data: &Data, season: &Season, recheck: bool) -> Result<(VetRules, Option<String>)> {
     let v = &data.cfg.vetting;
-    let resolved = match settings::read_rank_cap(&data.google, &season.spreadsheet_id).await? {
-        StoredCap::Set(cap) => cap.resolve(v.gm_cutoff_lp),
-        StoredCap::Missing => Err(format!(
-            "no rank cap: this sheet has no rank cap entry (hidden `{}` tab). An admin can set one with /setrankcap.",
-            settings::SETTINGS_TAB
-        )),
-        StoredCap::Invalid(text) => bail!(
-            "the rank cap on this season's hidden `{}` tab is `{text}`, which isn't a rank. Write a rank such as \
-             `Emerald 1` or `Master 399 LP`, `GM cutoff` or `none` there, or use /setrankcap.",
-            settings::SETTINGS_TAB
-        ),
-    };
-    let (rank_cap, cap_note) = match resolved {
-        Ok(cap) => (Some(cap), None),
-        Err(why) => (None, Some(why)),
+    let fix = format!(
+        "Set one with /setrankcap (`none` for no cap), or on the season's hidden `{}` tab.",
+        settings::SETTINGS_TAB
+    );
+    // Vetting without a cap is only allowed when the season says so (`none`); a missing or
+    // unusable cap refuses, so players are never approved on rank by accident.
+    let (rank_cap, cap_note) = match settings::read_rank_cap(&data.google, &season.spreadsheet_id).await? {
+        StoredCap::Set(settings::CapSetting::NoCap) => {
+            (None, Some("this season's rank cap is set to `none`: ranks are not checked.".to_string()))
+        }
+        StoredCap::Set(cap) => match cap.resolve(v.gm_cutoff_lp) {
+            Ok(cap) => (Some(cap), None),
+            Err(why) => bail!("can't vet: {why}. {fix}"),
+        },
+        StoredCap::Missing => bail!("can't vet: this season has no rank cap. {fix}"),
+        StoredCap::Invalid(text) => bail!("can't vet: the season's rank cap `{text}` isn't a rank. {fix}"),
     };
     let year = v.split_year;
     let rules = VetRules {
@@ -322,26 +329,31 @@ pub async fn resolve_team(ctx: Context<'_>, tournament: Option<&str>, team_tag: 
         }
         None => files,
     };
-    let mut found = Vec::new();
-    for f in &files {
+    let mut seasons = Vec::new();
+    for f in files {
         let teams = TeamsTab::load(&data.google, &f.id, region).await?;
-        for t in teams.teams_managed_by(user) {
-            found.push((f.clone(), teams.clone(), t.clone()));
+        seasons.push((f, teams));
+    }
+    let (file, teams, team) = captain_team(seasons, user)?;
+    let season = season::load(&data.google, &file).await?;
+    Ok(TeamContext { season, teams, team, as_admin: admin })
+}
+
+/// The one team `user` captains across `seasons` (each season's file and Teams tab).
+pub fn captain_team(seasons: Vec<(DriveFile, TeamsTab)>, user: u64) -> Result<(DriveFile, TeamsTab, TeamRow)> {
+    let mut found = Vec::new();
+    for (f, teams) in seasons {
+        let mine: Vec<TeamRow> = teams.teams_managed_by(user).into_iter().cloned().collect();
+        for t in mine {
+            found.push((f.clone(), teams.clone(), t));
         }
     }
     match found.len() {
         0 => bail!("you are not the captain of a team in any active season"),
-        1 => {
-            let (file, teams, team) = found.remove(0);
-            let season = season::load(&data.google, &file).await?;
-            Ok(TeamContext { season, teams, team, as_admin: admin })
-        }
+        1 => Ok(found.remove(0)),
         _ => {
             let list: Vec<String> = found.iter().map(|(f, _, t)| format!("{} ({})", t.tag, f.name)).collect();
-            bail!(
-                "you captain more than one team: {}. Add the `tournament` option to pick one.",
-                list.join(", ")
-            )
+            bail!("you captain more than one team: {}. Add the `tournament` option to pick one.", list.join(", "))
         }
     }
 }

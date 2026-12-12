@@ -4,7 +4,7 @@ tags: [sheet]
 # Season Sheet Layout
 
 Code: `discordBot/src/sheet/`. Every season sheet is a copy of the template (see
-[[Setup Template Command]]) and has five tabs. Tab names must stay exactly as below.
+[[Setup Template Command]]) and has the seven tabs below (one hidden). Tab names must stay exactly as below.
 
 | Tab | Note | Written by |
 |---|---|---|

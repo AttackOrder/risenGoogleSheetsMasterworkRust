@@ -45,5 +45,5 @@ is re-read after taking it.
 - `reply` sends private messages, split under Discord's 2,000-character limit.
 - `log` posts to the log channel; failures there are logged but don't fail the command.
 - Errors are caught centrally (`on_error`) and shown privately as `❌ <reason>`.
-- `verdict_lines` formats autovetter results as one line per player: ✅/❌, slot, account,
-  alt count, growth clause marker, reason.
+- `verdict_lines` formats autovetter results as one line per player: ✅/❌/🔍, slot, account,
+  alt count, growth clause marker, reason, then any notes.

@@ -27,11 +27,12 @@ The bot sends the rules with every request: the season's rank cap from its sheet
 Each season sheet stores its own cap in a hidden **Bot Settings** tab (`Rank cap` row), and
 vetting reads it from there; the sheet's name and tournament name don't matter.
 - `/newseason` writes the cap: its `rank_cap` option, or else the tournament's default from
-  `[vetting.rank_caps]` in `config.toml`, or else `none` (the reply says so).
+  `[vetting.rank_caps]` in `config.toml`, or else leaves it empty (the reply says so).
 - `/setrankcap cap:<cap>` changes it later (logged). Admins can also unhide the tab and edit it.
 - Values: a rank (`Emerald 1`, `Master 399 LP`), `GM cutoff` (uses `gm_cutoff_lp` from config) or `none`.
-- A sheet without the entry (made before this existed) vets with no cap, and replies say to run
-  `/setrankcap`. Text the bot can't read stops vetting with an error rather than meaning "no cap".
+- Vetting **refuses** when the cap is empty or missing (e.g. a sheet made before this existed),
+  unreadable, or `GM cutoff` while `gm_cutoff_lp` isn't set. The error says to run `/setrankcap`.
+  Players are never approved on rank just because nobody set a cap.
 
 Defaults in `config.toml`:
 
@@ -43,13 +44,16 @@ Defaults in `config.toml`:
 | Divine | Master 399 LP |
 | Mythical | below the Grandmaster cutoff (`gm_cutoff_lp`, set by hand) |
 
-When a season has no cap (`none`, no entry, or `GM cutoff` before `gm_cutoff_lp` is set),
-vetting replies say so (⚠️) and `/checkgrowth` refuses to run.
+Only an explicit `none` vets without a cap: the reply and the log channel say so (⚠️), and
+`/checkgrowth` refuses to run.
 
 ### Where the ranks come from
 - **Peak:** while 2026 is op.gg's current season, its "Top tier" for the season. After op.gg
   rolls over to 2027, the 2026 row of the past-seasons table; op.gg may show the season's final
   rank there rather than its peak, so the reply calls it "op.gg's 2026 season rank".
+- The current season is read from the profile's "S2026 play style" line. If op.gg shows a peak
+  but no such line, the vetter can't tell which season the peak is from, so the player goes to
+  **manual review** instead of being judged on the current rank alone.
 - **Games:** the Champions page filtered to Ranked Solo/Duo, one season at a time (splits of a
   season are added together). A season op.gg doesn't list yet counts as 0.
 - Before reading, the vetter presses op.gg's **Update** button when it's available.
@@ -65,6 +69,7 @@ A player who was approved but has since climbed above the cap is a growth-clause
 `/checkgrowth` (admin) re-checks rostered players' ranks (no game counts) and, for each one now
 above the cap who isn't in the GC Tracker yet, colours their cell **Growth Clause** and adds a
 [[GC Tracker Tab]] row. Results go to the log channel team by team. Use `team:` to check one team.
+A cell whose player changed while the check ran is left alone (the log says so).
 
 ## Speed
 - One browser at a time; each account opens a fresh Chrome session (about 10–30 seconds per

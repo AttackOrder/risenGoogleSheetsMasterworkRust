@@ -37,9 +37,12 @@ The Manager column shows a display name, which can change. The manager's Discord
 in a hidden "Manager ID" column ([[Teams and Standings Tab]]), and captain commands match on that.
 Captain = manager.
 
-## Whole roster approved or none
-`/addteam` adds nothing unless every player passes the [[Autovetter]]. Admins get a private
-reply with the reason for each player.
+## Add first, vet separately
+`/addteam` writes the team at once with its players purple (not vetted), and `/vet` checks the
+purple names later, one team at a time. Vetting takes about 20 seconds per account, so a whole
+league can't be vetted inside one Discord reply; this way a slow or blocked op.gg never loses a
+registration, and a failed name only turns that cell red with the reason in its note.
+[[replacemember command]] and [[subin command]] still vet the new player before writing.
 
 ## Autovetter behind HTTP
 The autovetter runs in the [[Server Backend]], not inside the bot, so it can be developed,
@@ -56,6 +59,6 @@ Commands take an optional `tournament` option, needed only when it's ambiguous.
 - The Teams tab is **re-sorted by standings** after every report ([[Standings and Tiebreakers]]).
 - `/generatematches` deletes empty team rows left over from the template.
 - Swiss byes give no win or loss; Swiss week 1 pairs in registration order ([[Pairings]]).
-- Growth clause colour takes precedence over the New Player colour.
+- Growth clause players are found by `/checkgrowth` and tracked on the [[GC Tracker Tab]].
 - The GC Tracker tab is restructured into a simple table ([[GC Tracker Tab]]).
 - Tournament codes are placeholders until the Riot API is connected ([[Riot Tournament Codes]]).

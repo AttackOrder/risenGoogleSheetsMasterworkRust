@@ -2,6 +2,7 @@
 
 pub mod calendar;
 pub mod pairing;
+pub mod plan;
 pub mod playoffs;
 pub mod stage;
 pub mod standings;

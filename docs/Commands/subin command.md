@@ -16,6 +16,7 @@ tags: [command, captain]
 | `new_player` | yes | Riot ID or op.gg / multi-op.gg link ([[op.gg Parsing]]) |
 | `tournament` | no | if you captain teams in more than one tournament |
 | `team` | no | admins only: the tag of the team to act for |
+| `override` | no | admins only: `True` skips vetting (after checking a held or denied player by hand); the log says so |
 
 ## Flow
 Same as [[replacemember command]], with these differences:

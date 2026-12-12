@@ -28,7 +28,7 @@ log channel when playoffs get seeded.
 ## `advance_regular_season`
 Runs after each regular-season report, unless playoffs are already seeded:
 - If any paired match is still unreported, nothing happens.
-- **Swiss** with weeks still unpaired: pairs the next week (`pair_swiss_round`), per group, from
+- **Swiss** with weeks still unpaired: pairs the next week (`next_swiss_round` in `pairing.rs`), per group, from
   the current standings, avoiding rematches and giving byes fairly ([[Pairings]]).
 - Otherwise the regular season is over: `seed_playoffs`.
 

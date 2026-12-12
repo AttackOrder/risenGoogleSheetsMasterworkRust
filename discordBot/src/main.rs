@@ -9,6 +9,8 @@ mod commands;
 mod config;
 mod google;
 mod league;
+#[cfg(test)]
+mod multi_season_tests;
 mod riot_codes;
 mod schedule;
 mod season;

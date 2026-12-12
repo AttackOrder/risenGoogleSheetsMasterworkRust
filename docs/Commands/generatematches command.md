@@ -3,18 +3,21 @@ tags: [command, admin]
 ---
 # /generatematches
 
-**Who:** admin. **Code:** `generatematches` in `discordBot/src/commands/admin.rs`.
+**Who:** admin. **Code:** `generatematches` in `discordBot/src/commands/admin.rs`; the
+schedule is worked out by `plan_season` in `discordBot/src/schedule/plan.rs`.
 
 ```text
 /generatematches start_day:12 start_month:9
+/generatematches start_day:5 start_month:1 start_year:2027
 /generatematches start_day:15 start_month:10 format:Swiss swiss_rounds:4 playoff_teams:8
 ```
 
 | Option | Required | Meaning |
 |---|---|---|
-| `start_day`, `start_month` | yes | first match date; the year is the season's year |
+| `start_day`, `start_month` | yes | first match date |
+| `start_year` | no | year of the first match; default: whichever year puts that date nearest to today (a December start in December is this year, a January start in December is next year) |
 | `format` | no | Round robin (default) or Swiss ([[Pairings]]) |
-| `swiss_rounds` | no | Swiss only; default ceil(log₂(teams)) |
+| `swiss_rounds` | no | Swiss only; default ceil(log₂(teams)), counting the largest group's teams |
 | `playoff_teams` | no | override the default playoff size ([[Playoffs and Seeding]]) |
 | `overwrite` | no | `True` to replace a schedule that already has results |
 | `tournament` | no | see [[Commands Overview]] |
@@ -24,8 +27,9 @@ Matches are on the **weekday of the start date** (e.g. Saturdays for Sept 12, 20
 
 ## Flow
 1. Refuses if any score is already on the schedule, unless `overwrite: True`.
-2. Deletes empty team rows on the Teams tab, then reads the groups. Every group needs at least two
-   teams.
+2. Reads the groups and checks everything before touching the sheet: every group needs at least
+   two teams, and the playoff size must be between 2 and the number of teams. A rejected run
+   changes nothing. Then it deletes empty team rows on the Teams tab.
 3. **Pairings**, per group: full round robin with balanced blue side, or Swiss week 1 only
    ([[Pairings]]).
 4. **Dates**: weekly from the start date, skipping holidays and blackouts
@@ -37,8 +41,9 @@ Matches are on the **weekday of the start date** (e.g. Saturdays for Sept 12, 20
    selection ([[Playoff Bracket Tab]]).
 7. Writes the first playoff date under "Playoffs begin" on the Teams tab.
 8. Saves format, dates, row layout and bracket structure in the sheet
-   ([[Season Discovery and Metadata]]).
-9. Replies with a summary: weeks and dates, playoff rounds and dates, and every skipped date with
-   its reason.
+   ([[Season Discovery and Metadata]]). The schedule part is saved right after step 5, so the
+   sheet and the saved season data agree even if the bracket step fails.
+9. Replies with a summary: weeks and dates (with the year), playoff rounds and dates, and every
+   skipped date with its reason. It warns when the first week is in the past.
 
 Swiss weeks after the first stay empty until they're paired automatically ([[Season Progression]]).

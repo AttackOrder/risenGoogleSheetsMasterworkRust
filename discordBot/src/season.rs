@@ -117,20 +117,23 @@ pub fn matches_tournament(file: &DriveFile, input: &str) -> bool {
 /// Picks the active season for `tournament`, or the only active one if not given.
 pub async fn resolve(client: &GoogleClient, cfg: &Config, tournament: Option<&str>) -> Result<Season> {
     let files = active_season_files(client, cfg).await?;
-    let file = match tournament {
-        Some(t) => {
-            files
-                .iter()
-                .find(|f| matches_tournament(f, t))
-                .with_context(|| format!("no active season for tournament `{t}`. {}", list_active(&files)))?
-        }
-        None => match files.as_slice() {
+    load(client, pick(&files, tournament)?).await
+}
+
+/// The active season a `tournament` option means. `files` are newest first, so if a failed
+/// /newseason left two seasons of a tournament active, the newer one is picked.
+pub fn pick<'a>(files: &'a [DriveFile], tournament: Option<&str>) -> Result<&'a DriveFile> {
+    Ok(match tournament {
+        Some(t) => files
+            .iter()
+            .find(|f| matches_tournament(f, t))
+            .with_context(|| format!("no active season for tournament `{t}`. {}", list_active(files)))?,
+        None => match files {
             [] => bail!("there is no active season. An admin can start one with /newseason."),
             [only] => only,
-            _ => bail!("more than one tournament is running; add the `tournament` option. {}", list_active(&files)),
+            _ => bail!("more than one tournament is running; add the `tournament` option. {}", list_active(files)),
         },
-    };
-    load(client, file).await
+    })
 }
 
 pub fn list_active(files: &[DriveFile]) -> String {

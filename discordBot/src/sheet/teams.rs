@@ -366,7 +366,8 @@ impl TeamsTab {
         g.slot_rows.iter().copied().find(|r| !self.teams.iter().any(|t| t.row == *r))
     }
 
-    /// Request that writes one player cell: text, op.gg link (for alts) and colour.
+    /// Request that writes one player cell: text, op.gg link (for alts) and colour. The cell's
+    /// note (a vetting result about whoever was there before) is cleared.
     pub fn player_cell_request(&self, row: usize, slot: Slot, accounts: &[RiotId], color: Color, region: &str) -> Value {
         let col = self.cols.players[slot.index()];
         let text = accounts.first().map(|a| a.to_string()).unwrap_or_default();
@@ -376,8 +377,8 @@ impl TeamsTab {
         }
         json!({ "updateCells": {
             "range": grid_range(self.sheet_id, row, row + 1, col, col + 1),
-            "rows": [{ "values": [{ "userEnteredValue": { "stringValue": text }, "userEnteredFormat": format }] }],
-            "fields": "userEnteredValue,userEnteredFormat.backgroundColor,userEnteredFormat.textFormat.link"
+            "rows": [{ "values": [{ "userEnteredValue": { "stringValue": text }, "userEnteredFormat": format, "note": "" }] }],
+            "fields": "userEnteredValue,userEnteredFormat.backgroundColor,userEnteredFormat.textFormat.link,note"
         }})
     }
 
@@ -542,6 +543,49 @@ fn copy_paste(sheet_id: i64, from_row: usize, to_row: usize, paste_type: &str) -
     }})
 }
 
+/// Teams tabs laid out like the template, for tests elsewhere in the crate.
+#[cfg(test)]
+pub mod sample {
+    use super::TAB;
+    use crate::google::sheets::{CellView, Color, Grid, SheetProps};
+
+    fn cell(text: &str) -> CellView {
+        CellView { text: text.into(), ..Default::default() }
+    }
+
+    /// One block per group (`letter`, teams as `(tag, manager id)`), each followed by one empty
+    /// team row, then the black separator and the legend.
+    pub fn teams_grid(groups: &[(&str, Vec<(String, u64)>)]) -> Grid {
+        let header = [
+            "", "ABRV.", "W", "L", "Manager", "Top", "Jungle", "Mid", "ADC", "Support", "Sub 1", "Sub 2", "Sub 3",
+            "Sub 4", "Sub 5", "op gg", "Manager ID",
+        ];
+        let mut rows: Vec<Vec<CellView>> = vec![header.iter().map(|h| cell(h)).collect(), vec![]];
+        for (letter, teams) in groups {
+            rows.push(vec![cell(&format!("Division {letter}"))]);
+            for (tag, manager) in teams {
+                let mut row = vec![cell(&format!("Team {tag}")), cell(tag), cell("0"), cell("0"), cell("mgr")];
+                for role in ["top", "jg", "mid", "bot", "sup"] {
+                    row.push(cell(&format!("{tag}{role}#NA1")));
+                }
+                for _ in 0..6 {
+                    row.push(cell(""));
+                }
+                row.push(cell(&manager.to_string()));
+                rows.push(row);
+            }
+            rows.push(vec![cell("")]);
+        }
+        let mut black = cell("");
+        black.bg = Some(Color::rgb(0, 0, 0));
+        rows.push(vec![black]);
+        rows.push(vec![cell("Discord:"), cell(""), cell(""), cell(""), cell(""), cell("Playoffs begin")]);
+        rows.push(vec![cell(""); 6]);
+        let row_count = rows.len();
+        Grid { props: SheetProps { sheet_id: 7, title: TAB.into(), row_count, col_count: 17 }, rows }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -611,6 +655,16 @@ mod tests {
         assert_eq!(tab.playoffs_begin, Some((8, 5)));
         let alt = RiotId::parse("sck#ALT").unwrap();
         assert_eq!(tab.who_has(&alt).map(|(t, s)| (t.tag.as_str(), s)), Some(("GGS", Slot::Top)));
+    }
+
+    #[test]
+    fn writing_a_player_clears_the_old_note() {
+        let tab = TeamsTab::parse(&grid(), "na").unwrap();
+        let id = RiotId::parse("New#NA1").unwrap();
+        let req = tab.player_cell_request(3, Slot::Mid, &[id], tab.legend.new_player, "na");
+        let u = &req["updateCells"];
+        assert_eq!(u["rows"][0]["values"][0]["note"], "");
+        assert!(u["fields"].as_str().unwrap().split(',').any(|f| f == "note"));
     }
 
     #[test]

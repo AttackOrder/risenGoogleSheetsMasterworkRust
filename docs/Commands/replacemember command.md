@@ -16,6 +16,7 @@ in `discordBot/src/commands/captain.rs`.
 | `new_player` | yes | Riot ID or op.gg / multi-op.gg link ([[op.gg Parsing]]) |
 | `tournament` | no | if you captain teams in more than one tournament |
 | `team` | no | admins only: the tag of the team to act for |
+| `override` | no | admins only: `True` skips vetting (after checking a held or denied player by hand); the log says so |
 
 ## Flow
 1. Parses the new player and finds your team ([[Bot Framework and Permissions]]).
@@ -27,11 +28,13 @@ in `discordBot/src/commands/captain.rs`.
 4. Vets the new player ([[Autovetter]]). Denied → private reply, roster unchanged. Manual
    review → roster unchanged and the log channel is told; an admin can then make the change with
    `team:` and `override: True` (logged).
-5. Approved:
-   - the old player is **removed** and the new one written in the role, coloured **New Player**
-     (or Growth Clause);
+5. Vetting takes minutes, so the duplicate check (step 3) runs again on a fresh copy of the
+   roster before anything is written. If the roster changed meanwhile so the move is no longer
+   allowed, nothing is written and the reply says why.
+6. Approved:
+   - the old player is **removed** and the new one written in the role, coloured **New Player**;
+     any vetting note on the cell is cleared;
    - the team's "op gg" starters link is rewritten;
-   - growth-clause players get a [[GC Tracker Tab]] row;
    - you get a reply and the log channel gets "GGS Mid: `old` replaced by `new`".
 
 See also [[subin command]].

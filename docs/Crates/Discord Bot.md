@@ -11,15 +11,17 @@ scheduling logic.
 ```text
 risen-bot                                  run the bot
 risen-bot setup-template <spreadsheet_id>  make the blank template (once)
+risen-bot google-login [port]              sign a Google account in once (auth = "oauth")
 ```
 Both read `config.toml` (path in `RISEN_CONFIG`) — see [[Configuration]].
-The second is described in [[Setup Template Command]].
+`setup-template` is described in [[Setup Template Command]], `google-login` in
+[[Google API Client]].
 
 ## Modules
 | Module | What it does | Note |
 |---|---|---|
 | `config` | config file + secrets | [[Configuration]] |
-| `google` | service-account auth, Drive v3, Sheets v4, retries | [[Google API Client]] |
+| `google` | service-account or OAuth sign-in, Drive v3, Sheets v4, retries | [[Google API Client]] |
 | `season` | find active seasons, store bookkeeping in the sheet | [[Season Discovery and Metadata]] |
 | `sheet` | read/write each tab | [[Season Sheet Layout]] |
 | `schedule` | pure logic with no I/O: dates, pairings, standings, brackets | [[Calendar and Holidays]], [[Pairings]], [[Standings and Tiebreakers]], [[Playoffs and Seeding]] |

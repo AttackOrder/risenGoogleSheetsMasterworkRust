@@ -4,8 +4,8 @@
 //!
 //! Emptied: teams, W/L and rosters (first group kept as the pattern), the footer's notes,
 //! the schedule's matches, dates and note rows, the whole playoff bracket (results, dates,
-//! qualification note, any other text), tournament codes, the GC Tracker, Google cell
-//! notes on every tab, and stray text in A1. Kept: headers, labels the bot looks for, the
+//! qualification note, any other text), tournament codes, the GC Tracker, tiebreaker
+//! results, Google cell notes on every tab, and stray text in A1. Kept: headers, labels the bot looks for, the
 //! Discord and rules links, legend colours, and formatting.
 
 use crate::config::Config;
@@ -35,6 +35,7 @@ pub async fn setup_template(cfg: &Config, google: &GoogleClient, source_id: &str
     clear_schedule(google, id).await?;
     clear_bracket(google, id).await?;
     clear_cell_notes(google, id).await?;
+    crate::sheet::tiebreakers::clear_if_present(google, id).await?;
     google.values_clear(id, &[a1(SCHEDULE_TAB, 0, 0), a1(BRACKET_TAB, 0, 0)]).await?;
     sheet::write_codes(google, id, "Codes", &[]).await?;
     google.values_clear(id, &[a1_range(GC_TAB, 0, 0, 999, 25)]).await?;

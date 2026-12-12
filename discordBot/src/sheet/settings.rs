@@ -48,8 +48,7 @@ impl CapSetting {
             Self::NoCap => Err("no rank cap: this season's rank cap is set to `none`".into()),
             Self::GmCutoff => match gm_cutoff_lp {
                 Some(lp) => Ok(RankCap { tier: Tier::Master, division: 0, lp: Some(lp.saturating_sub(1)) }),
-                None => Err("no rank cap: this season uses the GM cutoff, but `gm_cutoff_lp` isn't set in \
-                             the bot's config.toml"
+                None => Err("this season uses the GM cutoff, but `gm_cutoff_lp` isn't set in the bot's config.toml"
                     .into()),
             },
         }
@@ -105,7 +104,8 @@ pub async fn read_rank_cap(client: &GoogleClient, spreadsheet_id: &str) -> Resul
 
 /// Writes the rank cap, creating the hidden tab if the sheet doesn't have it.
 /// Returns the previous value.
-pub async fn write_rank_cap(client: &GoogleClient, spreadsheet_id: &str, cap: CapSetting) -> Result<StoredCap> {
+/// `None` empties the value, so vetting refuses until a cap is set.
+pub async fn write_rank_cap(client: &GoogleClient, spreadsheet_id: &str, cap: Option<CapSetting>) -> Result<StoredCap> {
     let titles = client.tab_titles(spreadsheet_id).await?;
     let (previous, row) = if titles.iter().any(|t| t == SETTINGS_TAB) {
         let rows = client.values_get(spreadsheet_id, &a1_range(SETTINGS_TAB, 0, 0, 49, 1)).await?;
@@ -135,7 +135,7 @@ pub async fn write_rank_cap(client: &GoogleClient, spreadsheet_id: &str, cap: Ca
                 (a1_range(SETTINGS_TAB, 0, 0, 0, 2), vec![vec![json!("Setting"), json!("Value"), json!("Notes")]]),
                 (
                     a1_range(SETTINGS_TAB, row, 0, row, 2),
-                    vec![vec![json!(RANK_CAP_LABEL), json!(cap.to_string()), json!(RANK_CAP_NOTE)]],
+                    vec![vec![json!(RANK_CAP_LABEL), json!(cap.map(|c| c.to_string()).unwrap_or_default()), json!(RANK_CAP_NOTE)]],
                 ),
             ],
             false,
