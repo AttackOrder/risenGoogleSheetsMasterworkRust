@@ -77,8 +77,8 @@ A cell whose player changed while the check ran is left alone (the log says so).
 - Results are cached per account for 24 hours (`VET_CACHE_HOURS`), so a retry is quick.
 - `/replacemember` and `/subin` reply "⏳ Checking N players…" first, with how many requests are
   ahead in the queue.
-- A request waits up to 14 minutes. It's retried once, after 3 seconds, if it times out or the
-  backend is busy or unreachable.
+- A request waits up to 14 minutes. It's retried once, after 3 seconds, if the backend is busy or
+  unreachable, but not if it times out, so a stuck one doesn't hold up the queue twice.
 
 The script uses SeleniumBase's UC mode, which hides that the browser is automated and tries to get
 past bot checks. A player who can't be checked goes to manual review rather than being denied.

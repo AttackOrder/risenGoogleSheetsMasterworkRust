@@ -22,6 +22,7 @@ tags: [operations]
 | Can't add the service account to the Shared Drive | Workspace blocks outside members | ask the Workspace admin to allow it ([[Setup Guide]]) |
 | `Could not make the sheet viewable by anyone with the link` | the Drive (usually a Shared Drive) forbids link sharing | share by hand; the season still works |
 | `could not reach the autovetter` | backend not running or wrong `[backend] url` | start the backend; in Docker use `http://backend:8080` |
+| `the autovetter (server backend) took too long to answer` | a check ran past 14 minutes | look at the backend's log, then run the command again |
 | `the autovetter returned 401` | different `VET_API_KEY` in bot and backend | use the same key in both |
 | `the Teams tab has no header row` / `no Week 1 cell` / `no Qualification header` | tab renamed or labels changed | restore names/labels ([[Season Sheet Layout]]) |
 | `there is no active season` | no `/newseason` yet, or sheet created by hand | sheets must be made with [[newseason command]] |

@@ -98,6 +98,8 @@ impl VetterClient {
         result
     }
 
+    /// Sends the request, trying once more if the backend is busy or unreachable. A timeout isn't
+    /// retried: the backend may still be working on it, and everyone behind it in the queue waits.
     async fn send_with_retry(&self, body: &VetRequest) -> Result<VetResponse> {
         let url = format!("{}/vet", self.base_url);
         for attempt in 0..2 {
@@ -118,9 +120,12 @@ impl VetterClient {
                     anyhow::ensure!(status.is_success(), "the autovetter returned {status}: {text}");
                     return serde_json::from_str(&text).context("reading the autovetter's answer");
                 }
-                Err(err) if attempt == 0 && (err.is_connect() || err.is_timeout()) => {
+                Err(err) if attempt == 0 && err.is_connect() && !err.is_timeout() => {
                     tracing::warn!("autovetter request failed ({err}); retrying in {}s", RETRY_DELAY.as_secs());
                     tokio::time::sleep(RETRY_DELAY).await;
+                }
+                Err(err) if err.is_timeout() => {
+                    return Err(err).context("the autovetter (server backend) took too long to answer");
                 }
                 Err(err) => {
                     return Err(err).context("could not reach the autovetter (server backend)");
@@ -221,6 +226,22 @@ mod tests {
         assert_eq!(client.queued_count(), 0);
         // 3 calls * 40ms work + 2 * 40ms gap >= 200ms (allow slight timer slack).
         assert!(start.elapsed() >= Duration::from_millis(160), "elapsed {:?}", start.elapsed());
+    }
+
+    #[tokio::test]
+    async fn a_timeout_is_not_retried() {
+        let active = Arc::new(AtomicUsize::new(0));
+        let max_active = Arc::new(AtomicUsize::new(0));
+        let base = spawn_mock_backend(active, Arc::clone(&max_active), Duration::from_secs(30), None).await;
+        let mut client = VetterClient::new(&base, None).unwrap();
+        client.http = reqwest::Client::builder().timeout(Duration::from_millis(300)).build().unwrap();
+        let id = RiotId::parse("SCK#goat").unwrap();
+        let start = Instant::now();
+        let err = client.vet(vec![("Top".into(), vec![id])], VetRules::for_split(2027)).await.unwrap_err();
+        assert!(err.to_string().contains("took too long"), "{err:#}");
+        assert!(start.elapsed() < RETRY_DELAY, "no second try");
+        assert_eq!(max_active.load(Ordering::SeqCst), 1);
+        assert_eq!(client.queued_count(), 0, "the next request can go");
     }
 
     #[tokio::test]
