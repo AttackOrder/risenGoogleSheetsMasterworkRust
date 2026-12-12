@@ -49,10 +49,7 @@ async fn main() -> anyhow::Result<()> {
         "uc" | "opgg" => {
             tracing::info!("vetting with League of Graphs (peaks) + op.gg (games) via SeleniumBase UC");
             let scraper = UcScraper::new(region.clone(), Duration::from_secs(num("VET_CACHE_HOURS", 24)? * 3600));
-            Arc::new(RankVetter {
-                source: Arc::new(scraper),
-                player_pause: Duration::from_secs(num("VET_PLAYER_PAUSE_SECS", 3)?),
-            })
+            Arc::new(RankVetter::new(Arc::new(scraper), Duration::from_secs(num("VET_PLAYER_PAUSE_SECS", 3)?)))
         }
         other => anyhow::bail!("VETTER must be `uc`, `opgg`, or `stub`, not `{other}`"),
     };

@@ -67,9 +67,9 @@ above the cap who isn't in the GC Tracker yet, colours their cell **Growth Claus
 A cell whose player changed while the check ran is left alone (the log says so).
 
 ## Speed
-- One browser at a time; each account opens a fresh browser session (about 10–30 seconds per
+- One browser at a time; each account opens a fresh browser session (about 45 seconds per
   account).
-- 3 seconds' pause between players that needed the browser (`VET_PLAYER_PAUSE_SECS`).
+- 3 seconds' pause between players that needed the browser (`VET_PLAYER_PAUSE_SECS`), also across requests.
 - Results are cached per account for 24 hours (`VET_CACHE_HOURS`), so a retry is quick.
 - The bot posts "⏳ Checking N players…" before it starts, and waits up to 14 minutes.
 
@@ -102,7 +102,7 @@ page reading and the browser are in `scrape_account.py`, which `uc_scraper.rs` r
 ## Where it's called
 | Command | Vets | Denied | Manual review |
 |---|---|---|---|
-| [[vet command]] (after [[addteam command]]) | every purple name, one team per request | name turns red, reason in its cell note | stays purple; listed in the log channel |
+| [[vet command]] (after [[addteam command]]) | every purple name, one player per request | name turns red, reason in its cell note | stays purple; listed in the log channel |
 | [[replacemember command]] | the new player | roster unchanged; private reply | roster unchanged; log channel told |
 | [[subin command]] | the new player | roster unchanged; private reply | roster unchanged; log channel told |
 | `/checkgrowth` | rostered players (rank only; purple and red names skipped) | n/a | listed in the log channel |

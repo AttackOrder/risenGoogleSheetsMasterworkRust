@@ -40,7 +40,7 @@ Captain = manager.
 
 ## Add first, vet separately
 `/addteam` writes the team at once with its players purple (not vetted), and `/vet` checks the
-purple names later, one team at a time. Vetting takes about 20 seconds per account, so a whole
+purple names later, one player at a time. Vetting takes about 45 seconds per account, so a whole
 league can't be vetted inside one Discord reply; this way a slow or blocked op.gg never loses a
 registration, and a failed name only turns that cell red with the reason in its note.
 [[replacemember command]] and [[subin command]] still vet the new player before writing.

@@ -823,8 +823,9 @@ pub async fn setrankcap(
 
 /// Vet every purple (not yet vetted) name on the roster list. Failures turn red.
 // Passing names get the Rostered Player colour; failing ones turn red with the reason as a cell
-// note; names op.gg couldn't be checked for stay purple for the next /vet. Results are posted
-// to the log channel team by team, since a full league can outlast Discord's 15-minute reply window.
+// note; names that couldn't be checked stay purple for the next /vet. Results are posted
+// to the log channel as each player finishes, since a full league can outlast Discord's
+// 15-minute reply window.
 #[poise::command(slash_command, guild_only, ephemeral)]
 pub async fn vet(
     ctx: Context<'_>,
@@ -860,8 +861,8 @@ pub async fn vet(
     }
     let total: usize = queue.iter().map(|(_, p)| p.len()).sum();
     let mut start = format!(
-        "⏳ Vetting {total} purple name{} on {} team{} of **{}** on op.gg (about 20 seconds per account). \
-         Results go to the log channel team by team.",
+        "⏳ Vetting {total} purple name{} on {} team{} of **{}** (about 45 seconds per account). \
+         Each result goes to the log channel as it finishes.",
         if total == 1 { "" } else { "s" },
         queue.len(),
         if queue.len() == 1 { "" } else { "s" },
@@ -875,81 +876,74 @@ pub async fn vet(
     log(ctx, format!("🔎 Vetting {total} name(s) on {}{scope}, started by {}.{cap_line}", season.title, ctx.author().name))
         .await;
 
-    let (mut passed, mut failed, mut held) = (0, 0, 0);
-    for (t, pending) in &queue {
-        let (readable, unreadable): (Vec<_>, Vec<_>) = pending.iter().partition(|(_, p)| !p.accounts.is_empty());
-        let resp = if readable.is_empty() {
-            None
-        } else {
-            let players = readable.iter().map(|(s, p)| (s.label(), p.accounts.clone())).collect();
-            match data.vetter.vet(players, rules.clone()).await {
-                Ok(r) => Some(r),
-                Err(e) => {
-                    held += readable.len();
-                    log(ctx, format!("⚠️ **{}**: couldn't vet ({e:#}). Its names stay purple.", t.tag)).await;
-                    None
+    let (mut passed, mut failed, mut held, mut checked) = (0, 0, 0, 0);
+    'teams: for (t, pending) in &queue {
+        for (slot, cell) in pending {
+            checked += 1;
+            let who = format!("**{}** {} `{}`", t.tag, slot.label(), cell.text);
+            // None: the cell holds something that isn't an account.
+            let verdict = if cell.accounts.is_empty() {
+                None
+            } else {
+                let resp = data.vetter.vet(vec![(slot.label(), cell.accounts.clone())], rules.clone()).await;
+                match resp.and_then(|r| r.players.into_iter().next().context("the autovetter returned no verdict")) {
+                    Ok(v) => Some(v),
+                    // The backend itself failed (a player it couldn't check is a manual review),
+                    // so the rest would fail the same way.
+                    Err(e) => {
+                        held += total - checked + 1;
+                        log(ctx, format!("⚠️ Vetting stopped at {who} ({checked}/{total}): {e:#}.")).await;
+                        break 'teams;
+                    }
                 }
-            }
-        };
+            };
 
-        let _guard = data.lock(&season.spreadsheet_id).await;
-        let fresh = TeamsTab::load(&data.google, &season.spreadsheet_id, &region).await?;
-        let Some(now) = fresh.find_tag(&t.tag) else {
-            log(ctx, format!("⚠️ **{}** is no longer on the sheet; skipped.", t.tag)).await;
-            continue;
-        };
-        // Only recolour a cell that still holds the name that was vetted.
-        let unchanged = |slot: Slot, cell: &PlayerCell| now.players[slot.index()].text == cell.text;
-        let mut requests = Vec::new();
-        let mut lines = Vec::new();
-        for (slot, cell) in &unreadable {
-            if unchanged(*slot, cell) {
-                let why = "not a Riot ID (name#tag) or op.gg link";
-                requests.push(fresh.player_vetted_request(now.row, *slot, fresh.legend.failed, why));
-                lines.push(format!("❌ {} `{}`: {why}", slot.label(), cell.text));
-                failed += 1;
+            let _guard = data.lock(&season.spreadsheet_id).await;
+            let fresh = TeamsTab::load(&data.google, &season.spreadsheet_id, &region).await?;
+            let Some(now) = fresh.find_tag(&t.tag) else {
+                log(ctx, format!("⚠️ **{}** is no longer on the sheet; skipped.", t.tag)).await;
+                checked += pending.iter().skip_while(|(s, _)| s != slot).count() - 1;
+                continue 'teams;
+            };
+            // Only recolour a cell that still holds the name that was vetted.
+            if now.players[slot.index()].text != cell.text {
+                log(ctx, format!("↷ {who} ({checked}/{total}): changed while vetting; left alone.")).await;
+                continue;
             }
-        }
-        if let Some(resp) = &resp {
-            for ((slot, cell), v) in readable.iter().zip(&resp.players) {
-                if !unchanged(*slot, cell) {
-                    lines.push(format!("↷ {} `{}`: changed while vetting; left alone.", slot.label(), cell.text));
-                    continue;
+            let (status, reason, notes) = match verdict {
+                Some(v) => (v.status, v.reason, v.notes),
+                None => (VetStatus::Denied, "not a Riot ID (name#tag) or op.gg link".to_string(), Vec::new()),
+            };
+            let (icon, recolour, after) = match status {
+                VetStatus::Approved => {
+                    passed += 1;
+                    ("✅", Some((fresh.legend.rostered, String::new())), "")
                 }
-                match v.status {
-                    VetStatus::Approved => {
-                        requests.push(fresh.player_vetted_request(now.row, *slot, fresh.legend.rostered, ""));
-                        lines.push(format!("✅ {} `{}`: {}", slot.label(), cell.text, v.reason));
-                        passed += 1;
-                    }
-                    VetStatus::Denied => {
-                        let mut note = v.reason.clone();
-                        for n in &v.notes {
-                            note.push_str(&format!("\n{n}"));
-                        }
-                        requests.push(fresh.player_vetted_request(now.row, *slot, fresh.legend.failed, &note));
-                        lines.push(format!("❌ {} `{}`: {}", slot.label(), cell.text, v.reason));
-                        failed += 1;
-                    }
-                    VetStatus::ManualReview => {
-                        lines.push(format!("🔍 {} `{}`: {} Stays purple.", slot.label(), cell.text, v.reason));
-                        held += 1;
-                    }
+                VetStatus::Denied => {
+                    failed += 1;
+                    let note = std::iter::once(&reason).chain(&notes).cloned().collect::<Vec<_>>().join("\n");
+                    ("❌", Some((fresh.legend.failed, note)), "")
                 }
-                lines.extend(v.notes.iter().map(|n| format!("   • {n}")));
+                VetStatus::ManualReview => {
+                    held += 1;
+                    ("🔍", None, " Stays purple.")
+                }
+            };
+            if let Some((color, note)) = recolour {
+                let request = fresh.player_vetted_request(now.row, *slot, color, &note);
+                data.google.batch_update(&season.spreadsheet_id, vec![request]).await?;
             }
-        }
-        if !requests.is_empty() {
-            data.google.batch_update(&season.spreadsheet_id, requests).await?;
-        }
-        if !lines.is_empty() {
-            log(ctx, format!("**{}** ({}):\n{}", t.tag, t.name, lines.join("\n"))).await;
+            let mut text = format!("{icon} {who} ({checked}/{total}): {reason}{after}");
+            for n in &notes {
+                text.push_str(&format!("\n   • {n}"));
+            }
+            log(ctx, text).await;
         }
     }
 
     let mut done = format!("✅ Vetting of **{}**{scope} done: {passed} passed, {failed} failed (now red)", season.title);
     if held > 0 {
-        done.push_str(&format!(", {held} still purple (op.gg couldn't be checked; run /vet again or check by hand)"));
+        done.push_str(&format!(", {held} still purple (couldn't be checked; run /vet again or check by hand)"));
     }
     done.push('.');
     log(ctx, &done).await;

@@ -195,7 +195,7 @@ DISCORD_TOKEN="<token>" VET_API_KEY="<same key>" cargo run --release -p risen-bo
 
 ### Check it works
 - Type `/` in your server: the bot's commands should be listed.
-- Test the autovetter directly (takes 10–30 seconds). Windows:
+- Test the autovetter directly (takes about 45 seconds). Windows:
 ```powershell
 $body = '{"players":[{"slot":"Top","input":"https://op.gg/fr/lol/summoners/na/Chosen-SKT"}]}'
 Invoke-RestMethod -Method Post -Uri http://localhost:8080/vet -ContentType 'application/json' `

@@ -22,16 +22,18 @@ purple; an admin can also colour any name purple by hand to have it (re-)vetted.
 | Result | The name becomes |
 |---|---|
 | ✅ approved | the **Rostered Player** colour; any old note is cleared |
-| ❌ denied (rank above the cap, too few games, not found on op.gg, not a Riot ID) | **red**, with the reason as a cell note |
-| 🔍 op.gg couldn't be checked | stays **purple**, so the next `/vet` tries again |
+| ❌ denied (rank above the cap, too few games, account not found, not a Riot ID) | **red**, with the reason as a cell note |
+| 🔍 couldn't be checked | stays **purple**, so the next `/vet` tries again |
 
 ## Flow
 1. Finds the purple names (any purple shade counts; light blue, green and yellow don't).
-2. Replies with a "⏳ Vetting N names…" message; about 20 seconds per account the first time,
+2. Replies with a "⏳ Vetting N names…" message; about 45 seconds per account the first time,
    instant for accounts checked in the last 24 hours.
-3. Vets one team at a time, then posts that team's results to the log channel.
+3. Vets one player at a time. As each one finishes it recolours the cell and posts the result to
+   the log channel, e.g. "✅ **GGS** Top `Name#Tag` (3/25): …".
 4. Recolours only cells that still hold the name that was vetted, so a roster change made
-   meanwhile isn't overwritten.
+   meanwhile isn't overwritten. If the backend itself stops answering, the run stops there and
+   the remaining names stay purple.
 5. Posts a summary (passed / failed / still purple) to the log channel and, if the run took less
    than Discord's 15-minute limit, as a reply.
 

@@ -51,7 +51,7 @@ sequenceDiagram
     Bot->>Sheet: write team row, players purple (not vetted yet)
     Bot-->>Admin: confirmation
     Admin->>Bot: /vet
-    Bot->>Back: POST /vet (one team at a time)
+    Bot->>Back: POST /vet (one player at a time)
     Back-->>Bot: verdicts
     Bot->>Sheet: passed → Rostered Player colour, failed → red + reason note
     Bot->>Bot: post results to log channel

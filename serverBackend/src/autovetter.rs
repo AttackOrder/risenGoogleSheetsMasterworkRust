@@ -12,6 +12,8 @@ use risen_shared::RiotId;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::Mutex;
+use tokio::time::Instant;
 
 #[async_trait]
 pub trait Autovetter: Send + Sync {
@@ -118,9 +120,18 @@ pub trait AccountSource: Send + Sync {
 
 /// The real vetter: fetches every account of every player, then applies [`judge`].
 pub struct RankVetter {
-    pub source: Arc<dyn AccountSource>,
+    source: Arc<dyn AccountSource>,
     /// Pause between players that needed the browser.
-    pub player_pause: Duration,
+    player_pause: Duration,
+    /// When the browser was last used. Kept between requests, because /vet sends one player per
+    /// request; the lock also means one player is vetted at a time.
+    last_browser_use: Mutex<Option<Instant>>,
+}
+
+impl RankVetter {
+    pub fn new(source: Arc<dyn AccountSource>, player_pause: Duration) -> Self {
+        Self { source, player_pause, last_browser_use: Mutex::new(None) }
+    }
 }
 
 #[async_trait]
@@ -130,20 +141,23 @@ impl Autovetter for RankVetter {
         // Re-checks look at rank only, so they skip the op.gg game-count pages.
         let game_seasons = if rules.recheck { Vec::new() } else { rules.seasons() };
         let mut verdicts = Vec::with_capacity(players.len());
-        let mut used_browser = false;
         for player in players {
+            let mut last_use = self.last_browser_use.lock().await;
             let mut needs_browser = false;
             for a in &player.accounts {
                 needs_browser |= !self.source.is_cached(a, peak_seasons, &game_seasons).await;
             }
-            if needs_browser && used_browser && !self.player_pause.is_zero() {
-                tokio::time::sleep(self.player_pause).await;
+            if let (true, Some(at)) = (needs_browser, *last_use) {
+                tokio::time::sleep_until(at + self.player_pause).await;
             }
-            used_browser |= needs_browser;
             let mut results = Vec::with_capacity(player.accounts.len());
             for a in &player.accounts {
                 results.push((a.clone(), self.source.fetch(a, peak_seasons, &game_seasons).await));
             }
+            if needs_browser {
+                *last_use = Some(Instant::now());
+            }
+            drop(last_use);
             let verdict = judge(player, &results, rules);
             tracing::info!("vetted {} ({}): {:?} - {}", player.slot, player.accounts[0], verdict.status, verdict.reason);
             verdicts.push(verdict);
@@ -353,6 +367,37 @@ mod tests {
         assert_eq!(v.status, VetStatus::Denied, "{}", v.reason);
         assert_eq!(v.peak_rank.as_deref(), Some("Diamond 4 15 LP"));
         assert!(v.reason.contains("Diamond 4 15 LP (2025 peak (League of Graphs))"), "{}", v.reason);
+    }
+
+    /// "Cached#NA1" needs no browser; everyone else does.
+    struct FakeSource;
+
+    #[async_trait]
+    impl AccountSource for FakeSource {
+        async fn fetch(&self, _: &RiotId, _: &[u16], _: &[u16]) -> Result<AccountStats, FetchError> {
+            Ok(AccountStats::default())
+        }
+        async fn is_cached(&self, account: &RiotId, _: &[u16], _: &[u16]) -> bool {
+            account.game_name == "Cached"
+        }
+    }
+
+    #[tokio::test]
+    async fn pauses_between_players_even_in_separate_requests() {
+        let pause = Duration::from_millis(200);
+        let vetter = RankVetter::new(Arc::new(FakeSource), pause);
+        let vet = |name: &str| {
+            let player = PlayerToVet { slot: "Top".into(), accounts: vec![id(name)], input: None };
+            let vetter = &vetter;
+            async move {
+                let start = Instant::now();
+                vetter.vet_roster(&[player], &rules("Emerald 1")).await.unwrap();
+                start.elapsed()
+            }
+        };
+        assert!(vet("First#NA1").await < pause, "nothing to wait for yet");
+        assert!(vet("Cached#NA1").await < pause / 2, "no browser, no pause");
+        assert!(vet("Second#NA1").await >= pause / 2, "waits out the rest of the pause");
     }
 
     #[test]
