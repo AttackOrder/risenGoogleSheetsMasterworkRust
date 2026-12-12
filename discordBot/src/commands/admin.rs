@@ -134,9 +134,9 @@ pub async fn newseason(
     }
     if !retire_failed.is_empty() {
         notes.push(format!(
-            "⚠️ Couldn't mark the previous season(s) inactive: {}. Commands without the `tournament` option \
-             will ask for it; with it they use the new season. To retire the old sheet, move it out of the \
-             seasons folder.",
+            "⚠️ Couldn't mark the previous season(s) inactive: {}. Commands given the tournament name use the new \
+             season; the old one is still reachable by its full title. To retire the old sheet, move it out \
+             of the seasons folder.",
             retire_failed.join(", ")
         ));
     }

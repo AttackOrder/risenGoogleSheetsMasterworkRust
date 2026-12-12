@@ -114,7 +114,7 @@ pub fn matches_tournament(file: &DriveFile, input: &str) -> bool {
     file.app_properties.get(PROP_TOURNAMENT).is_some_and(|t| squash(t) == wanted) || squash(&file.name) == wanted
 }
 
-/// Picks the active season for `tournament`, or the only active one if not given.
+/// Picks the active season the `tournament` option names.
 pub async fn resolve(client: &GoogleClient, cfg: &Config, tournament: &str) -> Result<Season> {
     let files = active_season_files(client, cfg).await?;
     load(client, pick(&files, tournament)?).await
