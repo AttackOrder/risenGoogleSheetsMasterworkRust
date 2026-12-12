@@ -133,8 +133,8 @@ pub async fn newseason(
     reply(ctx, format!("Created **{title}**: {}\n{}", new_season.url, notes.join("\n"))).await
 }
 
-/// Register a team. Players are added purple (not vetted yet); vet them with /vet.
-// /vet turns passing names back to the normal colour and failing ones red.
+/// Register a team. Give an na.op.gg or multi.op.gg link (or Riot ID) for each player.
+// Players are added purple (not vetted yet); /vet turns passing names back to the normal colour and failing ones red.
 #[poise::command(slash_command, guild_only, ephemeral)]
 #[allow(clippy::too_many_arguments)]
 pub async fn addteam(
@@ -143,16 +143,16 @@ pub async fn addteam(
     #[description = "Team name"] team_name: String,
     #[description = "Short tag, e.g. GGS"] short_tag: String,
     #[description = "Team manager (also the captain)"] manager: serenity::User,
-    #[description = "Top: Riot ID or op.gg / multi op.gg link"] top: String,
-    #[description = "Jungle: Riot ID or op.gg / multi op.gg link"] jungle: String,
-    #[description = "Mid: Riot ID or op.gg / multi op.gg link"] mid: String,
-    #[description = "Bottom: Riot ID or op.gg / multi op.gg link"] bottom: String,
-    #[description = "Support: Riot ID or op.gg / multi op.gg link"] support: String,
-    #[description = "Sub 1"] sub1: Option<String>,
-    #[description = "Sub 2"] sub2: Option<String>,
-    #[description = "Sub 3"] sub3: Option<String>,
-    #[description = "Sub 4"] sub4: Option<String>,
-    #[description = "Sub 5"] sub5: Option<String>,
+    #[description = "Top player: na.op.gg link, multi.op.gg link (their main + alts) or Riot ID"] top: String,
+    #[description = "Jungle player: na.op.gg link, multi.op.gg link (their main + alts) or Riot ID"] jungle: String,
+    #[description = "Mid player: na.op.gg link, multi.op.gg link (their main + alts) or Riot ID"] mid: String,
+    #[description = "Bottom player: na.op.gg link, multi.op.gg link (their main + alts) or Riot ID"] bottom: String,
+    #[description = "Support player: na.op.gg link, multi.op.gg link (their main + alts) or Riot ID"] support: String,
+    #[description = "Sub 1 (optional): na.op.gg link, multi.op.gg link (their main + alts) or Riot ID"] sub1: Option<String>,
+    #[description = "Sub 2 (optional): na.op.gg link, multi.op.gg link (their main + alts) or Riot ID"] sub2: Option<String>,
+    #[description = "Sub 3 (optional): na.op.gg link, multi.op.gg link (their main + alts) or Riot ID"] sub3: Option<String>,
+    #[description = "Sub 4 (optional): na.op.gg link, multi.op.gg link (their main + alts) or Riot ID"] sub4: Option<String>,
+    #[description = "Sub 5 (optional): na.op.gg link, multi.op.gg link (their main + alts) or Riot ID"] sub5: Option<String>,
     #[description = "Division/group letter (default A)"] group: Option<String>,
 ) -> Result<(), Error> {
     ctx.defer_ephemeral().await?;
@@ -177,7 +177,8 @@ pub async fn addteam(
     add_team(ctx, &team_name, &short_tag, &manager, players, group, tournament).await
 }
 
-/// Register a team from one multi op.gg link: Top, Jungle, Mid, Bottom, Support, then subs.
+/// Register a team from one multi.op.gg link, or an na.op.gg link for each player.
+// In order: Top, Jungle, Mid, Bottom, Support, then subs.
 // Each account in the link is one player, in the link's order (5–10 accounts). Players are
 // added purple, like /addteam; vet them with /vet.
 #[poise::command(slash_command, guild_only, ephemeral)]
@@ -187,7 +188,7 @@ pub async fn addteammulti(
     #[description = "Team name"] team_name: String,
     #[description = "Short tag, e.g. GGS"] short_tag: String,
     #[description = "Team manager (also the captain)"] manager: serenity::User,
-    #[description = "Multi op.gg link: Top, Jungle, Mid, Bottom, Support, then up to 5 subs"] roster: String,
+    #[description = "One multi.op.gg link, or an na.op.gg link per player: Top, Jungle, Mid, Bottom, Support, then subs"] roster: String,
     #[description = "Division/group letter (default A)"] group: Option<String>,
 ) -> Result<(), Error> {
     ctx.defer_ephemeral().await?;
@@ -295,13 +296,14 @@ async fn add_team(
     reply(ctx, format!("✅ {summary}\n{}", season.url)).await
 }
 
-/// Make someone else a team's captain (its manager on the Teams tab).
+/// Change a team's captain. You must @ the new captain.
+// The captain is the manager on the Teams tab.
 #[poise::command(slash_command, guild_only, ephemeral)]
 pub async fn changecaptain(
     ctx: Context<'_>,
     #[description = "Tournament name (e.g. Unstoppable) or the sheet's full title"] tournament: String,
     #[description = "Team tag, e.g. GGS"] team_tag: String,
-    #[description = "The new captain: @ someone in the server"] captain: serenity::User,
+    #[description = "You must @ the new captain, e.g. @Name"] captain: serenity::User,
 ) -> Result<(), Error> {
     ctx.defer_ephemeral().await?;
     require_admin(ctx).await?;

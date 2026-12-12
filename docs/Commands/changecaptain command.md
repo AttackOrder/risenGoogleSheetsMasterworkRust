@@ -13,7 +13,7 @@ tags: [command, admin]
 |---|---|---|
 | `tournament` | yes | tournament name (`Unstoppable`) or the sheet's full title ([[Commands Overview]]) |
 | `team_tag` | yes | the team's tag, any case |
-| `captain` | yes | Discord user picker: @ someone in the server |
+| `captain` | yes | Discord user picker: you must @ the person |
 
 ## What it does
 1. Finds the team in that tournament's active season.

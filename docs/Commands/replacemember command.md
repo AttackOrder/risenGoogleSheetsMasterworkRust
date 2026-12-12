@@ -15,7 +15,7 @@ in `discordBot/src/commands/captain.rs`.
 | `tournament` | yes, first | tournament name (`Unstoppable`) or the sheet's full title ([[Commands Overview]]) |
 | `team_tag` | yes | the team's tag; you must be its captain, or an admin |
 | `player_role` | yes | Top, Jungle, Mid, Bottom or Support |
-| `new_player` | yes | Riot ID or op.gg / multi-op.gg link ([[op.gg Parsing]]) |
+| `new_player` | yes | na.op.gg link, multi.op.gg link (the player's main and alts) or Riot ID ([[op.gg Parsing]]) |
 | `override` | no | admins only: `True` skips vetting (after checking a held or denied player by hand); the log says so |
 
 ## Flow

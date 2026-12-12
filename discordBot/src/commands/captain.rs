@@ -35,14 +35,14 @@ impl From<RoleChoice> for Slot {
     }
 }
 
-/// Replace one of your team's starters. The new player is vetted first.
+/// Replace a starter: give the new player's na.op.gg or multi.op.gg link. They are vetted first.
 #[poise::command(slash_command, guild_only, ephemeral)]
 pub async fn replacemember(
     ctx: Context<'_>,
     #[description = "Tournament name (e.g. Unstoppable) or the sheet's full title"] tournament: String,
     #[description = "Your team's tag, e.g. GGS"] team_tag: String,
     #[description = "Role to replace"] player_role: RoleChoice,
-    #[description = "New player: Riot ID or op.gg / multi op.gg link"] new_player: String,
+    #[description = "New player: na.op.gg link, multi.op.gg link (their main + alts) or Riot ID"] new_player: String,
     #[rename = "override"]
     #[description = "Admins only. True: skip vetting (after checking a held or denied player)"]
     override_vetting: Option<bool>,
@@ -51,7 +51,7 @@ pub async fn replacemember(
     replace_slot(ctx, player_role.into(), &new_player, &tournament, &team_tag, override_vetting == Some(true)).await
 }
 
-/// Put a player in one of your team's sub slots. The new player is vetted first.
+/// Fill a sub slot: give the new player's na.op.gg or multi.op.gg link. They are vetted first.
 #[poise::command(slash_command, guild_only, ephemeral)]
 pub async fn subin(
     ctx: Context<'_>,
@@ -61,7 +61,7 @@ pub async fn subin(
     #[min = 1]
     #[max = 5]
     sub_slot: u8,
-    #[description = "New player: Riot ID or op.gg / multi op.gg link"] new_player: String,
+    #[description = "New player: na.op.gg link, multi.op.gg link (their main + alts) or Riot ID"] new_player: String,
     #[rename = "override"]
     #[description = "Admins only. True: skip vetting (after checking a held or denied player)"]
     override_vetting: Option<bool>,

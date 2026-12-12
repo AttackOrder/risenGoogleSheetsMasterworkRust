@@ -17,7 +17,7 @@ tags: [command, admin]
 | `team_name` | yes | must be unique in the season |
 | `short_tag` | yes | 1–6 letters/digits, stored uppercase, unique |
 | `manager` | yes | Discord user picker; the manager is the team's captain |
-| `top` `jungle` `mid` `bottom` `support` | yes | Riot ID or op.gg / multi-op.gg link ([[op.gg Parsing]]) |
+| `top` `jungle` `mid` `bottom` `support` | yes | na.op.gg link, multi.op.gg link (the player's main and alts) or Riot ID ([[op.gg Parsing]]) |
 | `sub1` … `sub5` | no | same formats |
 | `group` | no | division letter, default `A`; a new letter creates that division |
 
@@ -45,7 +45,7 @@ Same as `/addteam`, but the whole roster comes from **one multi op.gg link**:
 
 The link's accounts fill the slots **in order**: Top, Jungle, Mid, Bottom, Support, then Sub 1–5.
 It needs 5 to 10 accounts, each one player (no alts; use `/addteam` for players with alts).
-`tournament` (required) and `group` work as above. A list of Riot IDs in that order also works.
+`tournament` (required) and `group` work as above. Single na.op.gg links or Riot IDs, one per player in that order, also work.
 
 The sheet is locked for writing during step 3 and the tag is re-checked, so two admins adding
 teams at once can't collide ([[Bot Framework and Permissions]]).
