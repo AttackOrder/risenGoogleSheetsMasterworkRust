@@ -14,10 +14,18 @@ These need doing before the bot runs a live league.
 - [x] **Build and run the Docker image** (bot, backend and the `selenium` Chrome service)
   ([[Docker and Deployment]]).
 - [x] **Run `setup-template`** and check the template looks right ([[Setup Template Command]]).
+- [ ] **Rebuild and restart the Docker image** with the latest code. The last build failed because
+  Docker Desktop's disk went read-only (restart Docker Desktop first), so the running bot doesn't
+  have the `week` option on `/reportmatch`, the Tiebreakers tab, `start_year` on
+  `/generatematches` or the bug fixes yet. Then `docker compose build` and `docker compose up -d`
+  ([[Docker and Deployment]]).
+- [ ] **Set the rank cap on the current season** with `/setrankcap`. It was made before seasons
+  stored their cap, and vetting is now refused for a season without one ([[Autovetter]]).
 - [ ] **Finish the throwaway test season end to end.** Done so far: `/newseason`, `/addteam`
   (including adding rows to a full division), `/generatematches`. Still untested on a real sheet:
-  `/reportmatch` (including a correction), standings order, playoff seeding, bracket advancement
-  and the roster lock. The checklist is in [[Testing]].
+  `/reportmatch` (including a correction, a playoff round by name and a tiebreaker), standings
+  order, playoff seeding, bracket advancement and the roster lock. Also try `/generatematches`
+  with and without `start_year`. The checklist is in [[Testing]].
 - [ ] **Run `/vet` from Discord on a real roster.** The op.gg vetter has been tested directly
   against the backend, not yet through the bot ([[vet command]], [[Autovetter]]). If op.gg shows
   bot checks, names stay purple for manual review.
@@ -71,11 +79,25 @@ Behaviour that works but has edges worth knowing.
   with the `team` option ([[Bot Framework and Permissions]]).
 - [ ] **One bot instance only**: write locks are in memory, so two instances could interleave
   edits to the same sheet ([[Docker and Deployment]]).
-- [ ] **No automated tests for the Discord and Google parts**: only the logic and parsing are
-  covered ([[Testing]]).
+- [ ] **No automated tests for the Discord and Google parts**: the logic and parsing are covered,
+  including several seasons of 2–20 teams played side by side, but sheet edits and Drive calls
+  were only checked by hand on a scratch copy ([[Testing]]).
+- [ ] **A timeout on a step Google can't safely repeat** (copying a sheet, uploading a screenshot,
+  inserting rows) fails the command instead of retrying, since Google may already have done it.
+  Before running it again, check for a duplicate screenshot or an extra row
+  ([[Google API Client]]).
+- [ ] **If `/newseason` can't retire the old season**, both stay active: commands then need the
+  `tournament` option (they use the newer season). Move the old sheet out of the seasons folder
+  to retire it ([[newseason command]]).
 - [ ] **op.gg's past-season rank may be the final rank, not the peak.** Once op.gg moves to the
   next season, the previous season's peak comes from its past-seasons table, which may show the
   season's final rank instead ([[Autovetter]]).
+
+## 5. Code cleanup
+- [ ] **Unused growth-clause branch** in `/replacemember` and `/subin` (`replace_slot` in
+  `captain.rs`): first-time vetting never returns `growth_clause`, so the Growth Clause colour and
+  GC Tracker row there never happen. Remove it, or decide that a new player over the cap may join
+  under the growth clause ([[GC Tracker Tab]]).
 
 ## Related
 - [[Design Decisions]]: why things work the way they do
