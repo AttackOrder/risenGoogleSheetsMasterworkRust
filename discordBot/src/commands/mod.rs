@@ -20,9 +20,13 @@ use risen_shared::vetting::{VetResponse, VetRules, VetStatus};
 use risen_shared::RiotId;
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 pub type Error = anyhow::Error;
 pub type Context<'a> = poise::Context<'a, Data, Error>;
+
+/// How long a non-admin waits between commands (any command, not each one separately).
+const USER_COOLDOWN: Duration = Duration::from_secs(5);
 
 pub struct Data {
     pub cfg: Config,
@@ -33,6 +37,7 @@ pub struct Data {
     pub tz: Tz,
     pub match_time: NaiveTime,
     locks: SheetLocks,
+    cooldowns: Cooldowns,
 }
 
 /// One async mutex per spreadsheet, so edits to one sheet never interleave while different
@@ -47,6 +52,24 @@ impl SheetLocks {
     }
 }
 
+/// When each user's last allowed command started.
+#[derive(Default)]
+struct Cooldowns(std::sync::Mutex<HashMap<serenity::UserId, Instant>>);
+
+impl Cooldowns {
+    /// Starts `user`'s cooldown, or returns how long is left of the one running. A refused
+    /// attempt doesn't extend it.
+    fn start(&self, user: serenity::UserId, now: Instant) -> std::result::Result<(), Duration> {
+        let mut last = self.0.lock().expect("cooldown map poisoned");
+        last.retain(|_, at| now.duration_since(*at) < USER_COOLDOWN);
+        if let Some(at) = last.get(&user) {
+            return Err(USER_COOLDOWN - now.duration_since(*at));
+        }
+        last.insert(user, now);
+        Ok(())
+    }
+}
+
 impl Data {
     pub fn new(cfg: Config, google: GoogleClient) -> Result<Self> {
         Ok(Self {
@@ -56,6 +79,7 @@ impl Data {
             tz: cfg.timezone()?,
             match_time: cfg.match_time()?,
             locks: Default::default(),
+            cooldowns: Default::default(),
             google,
             cfg,
         })
@@ -92,6 +116,7 @@ pub async fn run_bot(cfg: Config, google: GoogleClient) -> Result<()> {
                 captain::subin(),
                 captain::reportmatch(),
             ],
+            command_check: Some(|ctx| Box::pin(check_cooldown(ctx))),
             on_error: |error| Box::pin(on_error(error)),
             ..Default::default()
         })
@@ -109,9 +134,21 @@ pub async fn run_bot(cfg: Config, google: GoogleClient) -> Result<()> {
     Ok(())
 }
 
+/// Runs before every command: non-admins wait [`USER_COOLDOWN`] between commands.
+async fn check_cooldown(ctx: Context<'_>) -> Result<bool> {
+    if !is_admin(ctx).await {
+        if let Err(left) = ctx.data().cooldowns.start(ctx.author().id, Instant::now()) {
+            let secs = left.as_secs_f32().ceil();
+            bail!("slow down: you can use another command in {secs} second{}", if secs == 1.0 { "" } else { "s" });
+        }
+    }
+    Ok(true)
+}
+
 async fn on_error(error: poise::FrameworkError<'_, Data, Error>) {
     match error {
-        poise::FrameworkError::Command { error, ctx, .. } => {
+        poise::FrameworkError::Command { error, ctx, .. }
+        | poise::FrameworkError::CommandCheckFailed { error: Some(error), ctx, .. } => {
             tracing::warn!("/{} failed: {error:#}", ctx.command().name);
             let _ = ctx
                 .send(
@@ -355,5 +392,27 @@ pub fn captain_team(seasons: Vec<(DriveFile, TeamsTab)>, user: u64) -> Result<(D
                 list.join(", ")
             )
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cooldown_is_per_user_and_not_extended_by_retries() {
+        let cooldowns = Cooldowns::default();
+        let (a, b) = (serenity::UserId::new(1), serenity::UserId::new(2));
+        let t0 = Instant::now();
+        let at = |ms| t0 + Duration::from_millis(ms);
+        assert_eq!(cooldowns.start(a, t0), Ok(()));
+        assert_eq!(cooldowns.start(b, at(100)), Ok(()), "another user isn't held up");
+        assert_eq!(cooldowns.start(a, at(2000)), Err(Duration::from_secs(3)));
+        assert_eq!(cooldowns.start(a, at(4999)), Err(Duration::from_millis(1)));
+        assert_eq!(cooldowns.start(a, at(5000)), Ok(()), "5 seconds after the allowed one");
+        assert!(cooldowns.start(a, at(5001)).is_err());
+        // Finished cooldowns are forgotten, so the map doesn't grow forever.
+        assert_eq!(cooldowns.start(b, at(60_000)), Ok(()));
+        assert_eq!(cooldowns.0.lock().unwrap().len(), 1);
     }
 }

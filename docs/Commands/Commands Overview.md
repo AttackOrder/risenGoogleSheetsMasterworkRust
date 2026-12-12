@@ -23,6 +23,8 @@ How permissions work: [[Bot Framework and Permissions]].
 | `/subin` | Captain (admin with `team`) | [[subin command]] |
 | `/reportmatch` | Either team's captain, or admin | [[reportmatch command]] |
 
+Non-admins wait 5 seconds between commands ([[Bot Framework and Permissions]]).
+
 ## The `tournament` option
 Every command that works on a season takes a **required** `tournament` option, always the first
 one, so nothing is ever done to the wrong season. Type either the tournament name

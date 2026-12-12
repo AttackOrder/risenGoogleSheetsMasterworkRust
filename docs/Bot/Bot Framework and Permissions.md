@@ -21,7 +21,7 @@ Code: `discordBot/src/commands/mod.rs`.
 | `codes` | the tournament code provider ([[Riot Tournament Codes]]) |
 | `calendar` | holidays and blackouts ([[Calendar and Holidays]]) |
 | `tz`, `match_time` | parsed from the config |
-| per-sheet locks | see below |
+| per-sheet locks, cooldowns | see below |
 
 ### Per-sheet locks
 `Data::lock(spreadsheet_id)` hands out one async mutex per spreadsheet. Every command that
@@ -39,6 +39,12 @@ is re-read after taking it.
 - otherwise: searches the named tournament's active season for teams whose Manager ID is the
   caller. None → error; more than one (two teams in one season) → error saying an admin can act
   for them with `team`.
+
+### Cooldown
+Anyone without the admin role waits **5 seconds** between commands (`USER_COOLDOWN`). It's per
+Discord user and shared by all commands, and starts when a command is accepted. Trying too early
+gets a private "slow down: you can use another command in N seconds" and doesn't restart the wait.
+Admins have no cooldown. `check_cooldown` runs before every command.
 
 ## Replies and logging
 - Every command defers with an **ephemeral** (private) reply first, because sheet work can take

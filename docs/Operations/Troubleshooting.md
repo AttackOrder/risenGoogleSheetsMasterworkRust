@@ -9,6 +9,7 @@ tags: [operations]
 | `DISCORD_TOKEN environment variable is not set` | `.env` missing or not loaded | fill `.env`; with plain `cargo run`, set it in the terminal |
 | Slash commands don't appear | wrong `guild_id`, or bot added without `applications.commands` | check the id; re-invite with both scopes ([[Setup Guide]]) |
 | `this command is for admins only` | caller lacks `admin_role_id` | give the role, or check the id |
+| `slow down: you can use another command in …` | non-admins wait 5 seconds between commands | wait and try again ([[Bot Framework and Permissions]]) |
 | `you are not the captain of a team in that tournament's active season` | the Manager ID on the team's row isn't the caller, or the `tournament` is wrong | an admin runs [[changecaptain command]] |
 | `Google API error (403) … Service Accounts do not have storage quota` | `auth = "service_account"` (or `auth` left out) with a folder outside a Shared Drive | switch to `auth = "oauth"` (the recommended setup, [[Setup Guide]] steps 1–5), or use a Shared Drive folder |
 | `reading OAuth token … run risen-bot google-login first` | `auth = "oauth"` but no sign-in saved | run `google-login` ([[Setup Guide]]) |

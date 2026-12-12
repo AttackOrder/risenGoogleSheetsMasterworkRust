@@ -23,7 +23,7 @@ Everything still to do is listed in **[docs/TODO.md](docs/TODO.md)**.
 
 Admin commands need the role set in `config.toml`. Every command that acts on a season takes a
 required `tournament` option first (the tournament name, e.g. `Unstoppable`, or the full season
-title).
+title). Non-admins wait 5 seconds between commands.
 
 | Command | Who | What it does |
 |---|---|---|
