@@ -120,6 +120,4 @@ cargo clippy --workspace --all-targets
 ```
 
 Swapping in the real pieces later:
-- **Autovetter**: checks League of Graphs and op.gg by default; `VETTER=stub` on the backend approves everyone (testing without a browser).
 - **Riot tournament codes**: implement `CodeProvider` in `discordBot/src/riot_codes.rs` (the steps are in its doc comment) and use it in `discordBot/src/commands/mod.rs`.
-- **Riot result callback**: `POST /riot/callback` on the backend currently only logs the body.
