@@ -24,7 +24,9 @@ in `discordBot/src/commands/captain.rs`.
    - already in that same role → refused;
    - **on your own bench** → allowed: they move up and their sub slot is emptied;
    - on any other team or slot → refused.
-4. Vets the new player ([[Autovetter]]). Denied → private reply, roster unchanged.
+4. Vets the new player ([[Autovetter]]). Denied → private reply, roster unchanged. Manual
+   review → roster unchanged and the log channel is told; an admin can then make the change with
+   `team:` and `override: True` (logged).
 5. Approved:
    - the old player is **removed** and the new one written in the role, coloured **New Player**
      (or Growth Clause);

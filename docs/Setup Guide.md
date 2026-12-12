@@ -214,6 +214,9 @@ Set `[backend] url = "http://localhost:8080"`, then use two terminals:
 ```powershell
 $env:VET_API_KEY = "<same key>"; cargo run --release -p risen-backend
 ```
+The backend needs Chrome over WebDriver for vetting: start one with
+`docker run -d -p 4444:4444 --shm-size 2g selenium/standalone-chrome`, or set
+`$env:VETTER = "stub"` to approve everyone while testing.
 ```powershell
 $env:DISCORD_TOKEN = "<token>"; $env:VET_API_KEY = "<same key>"; cargo run --release -p risen-bot
 ```

@@ -51,3 +51,29 @@ disabled_holidays = []
 # name = "MSI Finals weekend"
 # start = 2027-07-10
 # end = 2027-07-11
+
+[vetting]
+# Eligibility rules the bot sends to the autovetter (op.gg, solo queue only).
+# The split players are vetted for. Peak rank counts from the season before it (2026);
+# games count in 2025+2026 or 2026+2027.
+split_year = 2027
+# Solo queue games needed in two seasons combined, and in one of those seasons.
+min_total_games = 200
+min_season_games = 150
+# Master LP of the current Grandmaster cutoff. Update it by hand; used by sheets whose cap is "GM cutoff".
+# Players must be below it (cutoff 500 -> Master 499 LP or lower).
+# gm_cutoff_lp = 500
+
+# Default rank cap per tournament name (case-insensitive). /newseason writes it into the new
+# sheet's hidden "Bot Settings" tab, and vetting reads the cap from there, so sheet and
+# tournament names don't matter after that. Override at creation with /newseason rank_cap:,
+# or change it later with /setrankcap (or by unhiding the tab).
+# A player's highest account (2026 peak or current rank, whichever is higher) must be at or below it.
+# A tournament not listed here gets "none" (no cap); /newseason says so.
+# Writing this table replaces the whole default list, so keep every tournament you need.
+[vetting.rank_caps]
+Rampage = "Platinum 1"
+Unstoppable = "Emerald 1"
+Dominate = "Diamond 1"
+Divine = "Master 399 LP"
+Mythical = "GM cutoff"

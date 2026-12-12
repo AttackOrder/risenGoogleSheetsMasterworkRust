@@ -25,6 +25,7 @@ tags: [operations]
 | `the Teams tab has no header row` / `no Week 1 cell` / `no Qualification header` | tab renamed or labels changed | restore names/labels ([[Season Sheet Layout]]) |
 | `there is no active season` | no `/newseason` yet, or sheet created by hand | sheets must be made with [[newseason command]] |
 | `more than one tournament is running` | several active seasons | add the `tournament` option |
+| `no active season for tournament …` | the name doesn't match an active season | type the tournament name or full title shown after "Active:" in the message |
 | `the schedule already has results` | regenerating mid-season | add `overwrite: True` ([[generatematches command]]) |
 | Rosters refused during playoffs | [[Roster Lock]] | report the match, or have an admin make the change |
 | Wrong score reported | captain mistake | an admin runs [[reportmatch command]] again, or edits the cells |

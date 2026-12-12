@@ -18,23 +18,22 @@ These need doing before the bot runs a live league.
 - [ ] **Run a throwaway test season end to end** (`tournament_name:Test`). No code that talks to
   Discord or Google has run yet. The riskiest parts are the sheet edits: inserting rows and week
   columns, copying formatting, redrawing the bracket. The checklist is in [[Testing]].
-- [ ] **Replace the stub autovetter** (next section). Until then **every player is approved**.
+- [ ] **Try the op.gg autovetter on real rosters** and set `gm_cutoff_lp` for Mythical
+  ([[Autovetter]]). If op.gg shows bot checks, players go to manual review.
 - [ ] **Add this season's major-event blackouts** (Worlds, MSI…) to `config.toml`
   ([[Calendar and Holidays]]).
 
 ## 2. Stubs to replace
 Each piece already has its slot in the code; only the inside is missing.
 
-- [ ] **Real autovetter**: eligibility checks (rank history, op.gg, ban lists), `peak_rank`, and
-  the `growth_clause` flag. Today `StubAutovetter` approves everyone.
-  Code: `serverBackend/src/autovetter.rs`. See [[Autovetter]], [[Extending the Project]].
+- [x] **Real autovetter**: op.gg rank caps and game counts, manual review, overrides,
+  `/checkgrowth` ([[Autovetter]]).
 - [ ] **Riot tournament codes**: register a provider and tournament per season, then generate real
   codes. Today `DummyCodeProvider` returns `PLACEHOLDER-…` codes. The organizer already has a
   production key. Code: `discordBot/src/riot_codes.rs`. See [[Riot Tournament Codes]].
 - [ ] **Riot result callback**: record game results Riot posts to `POST /riot/callback`, and
   optionally report series automatically. Today it only logs the body.
   Code: `serverBackend/src/http.rs`.
-- [ ] **Use the autovetter's `flags`**: the field exists but the bot ignores it.
 
 ## 3. Missing features
 Not requested in the original spec, but likely to come up. Today each needs a manual sheet edit.

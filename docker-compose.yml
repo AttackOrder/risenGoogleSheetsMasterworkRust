@@ -3,12 +3,31 @@ services:
     build: .
     image: risen-league:latest
     command: ["risen-backend"]
+    depends_on:
+      - selenium
     environment:
       VET_API_KEY: ${VET_API_KEY:?set VET_API_KEY in .env}
       REGION: na
+      # `opgg` checks players on op.gg with the browser below; `stub` approves everyone.
+      VETTER: opgg
+      WEBDRIVER_URL: http://selenium:4444
+      VET_CACHE_HOURS: "24"
+      VET_PLAYER_PAUSE_SECS: "3"
     # Publish the port only if something outside Docker needs /vet (or, later, Riot's callback).
     ports:
       - "8080:8080"
+    restart: unless-stopped
+
+  # Chrome for the autovetter, driven over WebDriver. One session at a time.
+  selenium:
+    image: selenium/standalone-chrome:latest
+    shm_size: 2gb
+    environment:
+      SE_NODE_MAX_SESSIONS: "1"
+      SE_NODE_SESSION_TIMEOUT: "120"
+    # To watch the browser: uncomment, then open http://localhost:7900 (password: secret).
+    # ports:
+    #   - "7900:7900"
     restart: unless-stopped
 
   bot:

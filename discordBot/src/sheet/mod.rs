@@ -2,6 +2,7 @@
 
 pub mod bracket;
 pub mod schedule_tab;
+pub mod settings;
 pub mod teams;
 
 use crate::google::sheets::a1_range;
@@ -38,6 +39,11 @@ pub async fn write_codes(client: &GoogleClient, spreadsheet_id: &str, title: &st
     client
         .values_write(spreadsheet_id, vec![(a1_range(CODES_TAB, 0, 0, last_row, max_games), values)], false)
         .await
+}
+
+/// Column A of the GC Tracker (player names), header included.
+pub fn gc_players_range() -> String {
+    a1_range(GC_TAB, 0, 0, 999, 0)
 }
 
 /// Adds a growth-clause player to the GC Tracker tab.

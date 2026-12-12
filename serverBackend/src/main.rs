@@ -1,23 +1,36 @@
 use risen_backend::{
-    autovetter::StubAutovetter,
+    autovetter::{Autovetter, RankVetter, StubAutovetter},
     http::{router, AppState},
+    opgg_scraper::OpggScraper,
 };
+use risen_shared::vetting::VetRules;
 use std::sync::Arc;
+use std::time::Duration;
 use tracing_subscriber::EnvFilter;
 
 /// Environment variables:
-/// - `BACKEND_BIND`  address to listen on (default `0.0.0.0:8080`)
-/// - `VET_API_KEY`   shared secret callers must send as a bearer token (required unless
-///                   `ALLOW_NO_AUTH=true`)
-/// - `REGION`        op.gg region accepted in raw input (default `na`)
+/// - `BACKEND_BIND`    address to listen on (default `0.0.0.0:8080`)
+/// - `VET_API_KEY`     shared secret callers must send as a bearer token (required unless
+///                     `ALLOW_NO_AUTH=true`)
+/// - `REGION`          op.gg region (default `na`)
+/// - `VETTER`          `opgg` (default) or `stub` (approves everyone, no browser)
+/// - `WEBDRIVER_URL`   Selenium server for the browser (default `http://localhost:4444`)
+/// - `VET_CACHE_HOURS` how long an account's op.gg data is reused (default 24)
+/// - `VET_PLAYER_PAUSE_SECS` pause between players that needed the browser (default 3)
+/// - `VET_SPLIT_YEAR`  split year for requests that send no rules (default 2027)
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();
 
-    let bind = std::env::var("BACKEND_BIND").unwrap_or_else(|_| "0.0.0.0:8080".into());
-    let region = std::env::var("REGION").unwrap_or_else(|_| "na".into());
+    let env = |k: &str, d: &str| std::env::var(k).ok().filter(|v| !v.is_empty()).unwrap_or_else(|| d.to_string());
+    let num = |k: &str, d: u64| -> anyhow::Result<u64> {
+        env(k, &d.to_string()).parse().map_err(|_| anyhow::anyhow!("{k} must be a whole number"))
+    };
+
+    let bind = env("BACKEND_BIND", "0.0.0.0:8080");
+    let region = env("REGION", "na");
     let api_key = std::env::var("VET_API_KEY").ok().filter(|k| !k.is_empty());
     let allow_no_auth = std::env::var("ALLOW_NO_AUTH").is_ok_and(|v| v == "true");
     if api_key.is_none() && !allow_no_auth {
@@ -27,11 +40,25 @@ async fn main() -> anyhow::Result<()> {
         tracing::warn!("ALLOW_NO_AUTH=true: /vet accepts requests without an API key");
     }
 
-    let state = AppState {
-        vetter: Arc::new(StubAutovetter),
-        api_key,
-        region,
+    let vetter: Arc<dyn Autovetter> = match env("VETTER", "opgg").as_str() {
+        "stub" => {
+            tracing::warn!("VETTER=stub: every player is approved without checks");
+            Arc::new(StubAutovetter)
+        }
+        "opgg" => {
+            let webdriver = env("WEBDRIVER_URL", "http://localhost:4444");
+            tracing::info!("vetting with op.gg through the browser at {webdriver}");
+            let scraper = OpggScraper::new(webdriver, region.clone(), Duration::from_secs(num("VET_CACHE_HOURS", 24)? * 3600));
+            Arc::new(RankVetter {
+                source: Arc::new(scraper),
+                player_pause: Duration::from_secs(num("VET_PLAYER_PAUSE_SECS", 3)?),
+            })
+        }
+        other => anyhow::bail!("VETTER must be `opgg` or `stub`, not `{other}`"),
     };
+    let split_year = u16::try_from(num("VET_SPLIT_YEAR", 2027)?)?;
+
+    let state = AppState { vetter, api_key, region, default_rules: VetRules::for_split(split_year) };
     let listener = tokio::net::TcpListener::bind(&bind).await?;
     tracing::info!("risen-backend listening on {bind}");
     axum::serve(listener, router(state))

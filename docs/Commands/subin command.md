@@ -24,4 +24,5 @@ Same as [[replacemember command]], with these differences:
 - an occupied slot is **overwritten**, and the reply says who was replaced
   ("GGS Sub 2: `old` replaced by `new`"), or that the slot was empty.
 
-Also subject to the playoff [[Roster Lock]] and the [[Autovetter]].
+Also subject to the playoff [[Roster Lock]] and the [[Autovetter]] (with the same manual review and
+admin `override: True` as [[replacemember command]]).

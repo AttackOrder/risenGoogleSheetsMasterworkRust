@@ -38,8 +38,24 @@ impl Color {
         json!({ "red": self.r, "green": self.g, "blue": self.b })
     }
 
+    /// As a `ColorStyle` (Sheets' newer colour fields, which win over the plain ones).
+    pub fn to_style_json(self) -> Value {
+        json!({ "rgbColor": self.to_json() })
+    }
+
     pub fn is_black(self) -> bool {
         self.r < 0.05 && self.g < 0.05 && self.b < 0.05
+    }
+
+    /// Any shade of purple or violet (blue and red both above green, blue strongest).
+    /// Light blue, green, yellow and red don't count.
+    pub fn is_purple(self) -> bool {
+        self.b > self.g + 0.05 && self.r > self.g && self.b >= self.r
+    }
+
+    /// Any shade of red (red well above green and blue).
+    pub fn is_red(self) -> bool {
+        self.r > self.g + 0.2 && self.r > self.b + 0.2
     }
 }
 
@@ -153,6 +169,43 @@ impl GoogleClient {
             .into_iter()
             .flatten()
             .filter_map(|s| s["properties"]["sheetId"].as_i64())
+            .collect())
+    }
+
+    /// Pixel widths of a tab's columns (from A) and heights of its rows (from 1).
+    pub async fn dimension_sizes(&self, spreadsheet_id: &str, tab: &str) -> Result<(Vec<Option<u32>>, Vec<Option<u32>>)> {
+        let range = format!("'{}'", tab.replace('\'', "''"));
+        let v = self
+            .get(
+                &format!("{SHEETS}/{spreadsheet_id}"),
+                &[
+                    ("ranges", range.as_str()),
+                    ("fields", "sheets.data(columnMetadata.pixelSize,rowMetadata.pixelSize)"),
+                ],
+            )
+            .await
+            .with_context(|| format!("reading column widths of `{tab}`"))?;
+        let sizes = |key: &str| -> Vec<Option<u32>> {
+            v["sheets"][0]["data"][0][key]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|m| m["pixelSize"].as_u64().map(|p| p as u32))
+                .collect()
+        };
+        Ok((sizes("columnMetadata"), sizes("rowMetadata")))
+    }
+
+    /// The titles of every tab in the spreadsheet, hidden ones included.
+    pub async fn tab_titles(&self, spreadsheet_id: &str) -> Result<Vec<String>> {
+        let v = self
+            .get(&format!("{SHEETS}/{spreadsheet_id}"), &[("fields", "sheets.properties.title")])
+            .await?;
+        Ok(v["sheets"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|s| s["properties"]["title"].as_str().map(String::from))
             .collect())
     }
 

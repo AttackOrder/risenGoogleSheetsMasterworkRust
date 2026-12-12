@@ -37,7 +37,17 @@ Used by [[generatematches command]]:
 1. Inserts or deletes **match rows** (new rows copy the formatting of the row above).
 2. Adds or removes **week blocks**: new columns get week 1's formatting copied across, and the
    week and date cells are merged.
-3. Writes "Week N", dates (e.g. `September 12`), team tags; clears scores.
+3. Makes every week look alike:
+   - every week block gets **Week 1's column widths** (copying formatting doesn't copy widths);
+   - every match row gets the **first match row's height**;
+   - every match cell gets the sheet's **usual colours with black text**: team cells the most
+     common team-cell colour, score cells the most common score-cell colour (black is ignored,
+     and ties go to the lighter colour). Highlights left in the template (black = streamed,
+     grey = backup, white text) don't carry over. Borders, alignment and bold are kept.
+4. Writes "Week N", dates (e.g. `September 12`), team tags; clears scores.
+
+Streamed (black) and backup (grey) highlights are set by hand after generating; regenerating
+with `overwrite` resets them.
 
 Other writes:
 - `write_scores`: one match's two scores ([[reportmatch command]]).

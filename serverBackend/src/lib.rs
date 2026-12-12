@@ -2,3 +2,5 @@
 
 pub mod autovetter;
 pub mod http;
+pub mod opgg_page;
+pub mod opgg_scraper;

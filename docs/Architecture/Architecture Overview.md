@@ -15,7 +15,8 @@ The project is a Cargo workspace (root `Cargo.toml`) with three crates:
 flowchart LR
     U[Admins and captains] -- slash commands --> B[risen-bot]
     B -- POST /vet --> V[risen-backend]
-    V --> A[Autovetter trait<br/>stub for now]
+    V --> A[Autovetter<br/>op.gg rules]
+    A --> S[selenium Chrome] --> O[op.gg]
     B -- Sheets v4 --> S[(Season sheet)]
     B -- Drive v3 --> D[(Shared Drive folder<br/>sheets + screenshots)]
     B -- messages --> L[Log channel]

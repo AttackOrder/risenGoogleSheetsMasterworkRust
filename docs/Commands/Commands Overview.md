@@ -11,21 +11,27 @@ How permissions work: [[Bot Framework and Permissions]].
 |---|---|---|
 | `/newseason` | Admin | [[newseason command]] |
 | `/addteam` | Admin | [[addteam command]] |
+| `/addteammulti` | Admin | [[addteam command]] from one multi op.gg link |
+| `/vet` | Admin | [[vet command]] |
 | `/generatematches` | Admin | [[generatematches command]] |
 | `/generatecodes` | Admin | [[generatecodes command]] |
 | `/seedplayoffs` | Admin | [[seedplayoffs command]] |
+| `/checkgrowth` | Admin | re-checks ranks for the growth clause ([[Autovetter]]) |
+| `/setrankcap` | Admin | changes the season's rank cap, stored in its sheet ([[Autovetter]]) |
 | `/replacemember` | Captain (admin with `team`) | [[replacemember command]] |
 | `/subin` | Captain (admin with `team`) | [[subin command]] |
 | `/reportmatch` | Either team's captain, or admin | [[reportmatch command]] |
 
 ## The `tournament` option
-Every command that works on a season has an optional `tournament` option (e.g. `Unstoppable`).
+Every command that works on a season has an optional `tournament` option. Type either the
+tournament name (`Unstoppable`) or the sheet's full title (`Fall 2026 Unstoppable`); case and
+extra spaces don't matter.
 Leave it out when only one tournament is running, or when you captain teams in only one. See
 [[Season Discovery and Metadata]].
 
 ## A season, start to finish
 1. [[newseason command]]
-2. [[addteam command]] for each team
+2. [[addteam command]] for each team, then [[vet command]] to vet the purple names
 3. [[generatematches command]]
 4. Each week: [[generatecodes command]]; captains play and [[reportmatch command]]
 5. Rosters change any time with [[replacemember command]] / [[subin command]], except during the

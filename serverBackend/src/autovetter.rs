@@ -1,29 +1,21 @@
 //! The autovetter decides whether each player is eligible.
 //!
-//! Only a stub exists for now: [`StubAutovetter`] approves everyone. To add the real
-//! checks (Riot API rank history, op.gg scraping, ban lists…), write a new type that
-//! implements [`Autovetter`] and construct it in `main.rs` instead of the stub.
+//! [`RankVetter`] applies the league's rules (see [`judge`]) to op.gg data fetched through
+//! an [`AccountSource`] (the real one is [`crate::opgg_scraper::OpggScraper`]).
+//! [`StubAutovetter`] approves everyone, for testing without a browser.
 
 use async_trait::async_trait;
-use risen_shared::vetting::{PlayerToVet, PlayerVerdict, VetResponse};
+use risen_shared::rank::Rank;
+use risen_shared::vetting::{PlayerToVet, PlayerVerdict, VetResponse, VetRules, VetStatus};
+use risen_shared::RiotId;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::time::Duration;
 
 #[async_trait]
 pub trait Autovetter: Send + Sync {
-    /// Vets one player. `player.accounts` is always filled in (never empty) by the time
-    /// this is called.
-    async fn vet_player(&self, player: &PlayerToVet) -> anyhow::Result<PlayerVerdict>;
-
-    /// Vets a whole roster. The roster is approved only if every player is.
-    async fn vet_roster(&self, players: &[PlayerToVet]) -> anyhow::Result<VetResponse> {
-        let mut verdicts = Vec::with_capacity(players.len());
-        for player in players {
-            verdicts.push(self.vet_player(player).await?);
-        }
-        Ok(VetResponse {
-            approved: verdicts.iter().all(|v| v.approved),
-            players: verdicts,
-        })
-    }
+    /// Vets a roster. Every player's `accounts` is filled in (never empty).
+    async fn vet_roster(&self, players: &[PlayerToVet], rules: &VetRules) -> anyhow::Result<VetResponse>;
 }
 
 /// Placeholder that approves every player without checking anything.
@@ -31,15 +23,379 @@ pub struct StubAutovetter;
 
 #[async_trait]
 impl Autovetter for StubAutovetter {
-    async fn vet_player(&self, player: &PlayerToVet) -> anyhow::Result<PlayerVerdict> {
-        Ok(PlayerVerdict {
-            slot: player.slot.clone(),
-            accounts: player.accounts.clone(),
-            approved: true,
-            reason: "Approved (stub autovetter: no eligibility checks are run yet)".into(),
-            peak_rank: None,
-            growth_clause: false,
-            flags: Vec::new(),
+    async fn vet_roster(&self, players: &[PlayerToVet], _rules: &VetRules) -> anyhow::Result<VetResponse> {
+        let players: Vec<PlayerVerdict> = players
+            .iter()
+            .map(|p| PlayerVerdict {
+                slot: p.slot.clone(),
+                accounts: p.accounts.clone(),
+                status: VetStatus::Approved,
+                reason: "Approved (stub autovetter: no eligibility checks are run)".into(),
+                peak_rank: None,
+                growth_clause: false,
+                notes: Vec::new(),
+            })
+            .collect();
+        Ok(VetResponse { status: VetStatus::Approved, players })
+    }
+}
+
+/// One account's solo queue data.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AccountStats {
+    /// The season op.gg treats as current.
+    pub current_season: Option<u16>,
+    pub current: Option<Rank>,
+    /// Peak of the current season ("Top tier").
+    pub season_top: Option<Rank>,
+    /// Past seasons' ranks as op.gg lists them.
+    pub past: BTreeMap<u16, Rank>,
+    /// Solo queue games per season.
+    pub games: BTreeMap<u16, u32>,
+}
+
+/// Where a counted rank came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RankSource {
+    /// The season's peak ("Top tier"), while it is the current season.
+    SeasonPeak(u16),
+    /// op.gg's past-season entry; may be the season's final rank rather than its peak.
+    PastSeason(u16),
+    Current,
+}
+
+impl RankSource {
+    fn describe(self) -> String {
+        match self {
+            RankSource::SeasonPeak(y) => format!("{y} peak"),
+            RankSource::PastSeason(y) => format!("op.gg's {y} season rank"),
+            RankSource::Current => "current rank".into(),
+        }
+    }
+}
+
+impl AccountStats {
+    /// The rank that counts for the cap: the higher of the peak in `season` and the
+    /// current rank.
+    pub fn counted_rank(&self, season: u16) -> Option<(Rank, RankSource)> {
+        let peak = if self.current_season == Some(season) {
+            self.season_top.map(|r| (r, RankSource::SeasonPeak(season)))
+        } else {
+            self.past.get(&season).map(|r| (*r, RankSource::PastSeason(season)))
+        };
+        let current = self.current.map(|r| (r, RankSource::Current));
+        match (peak, current) {
+            (Some(p), Some(c)) => Some(if c.0 > p.0 { c } else { p }),
+            (p, c) => p.or(c),
+        }
+    }
+
+    fn games_in(&self, season: u16) -> u32 {
+        self.games.get(&season).copied().unwrap_or(0)
+    }
+}
+
+/// Why an account couldn't be read.
+#[derive(Debug, Clone, PartialEq)]
+pub enum FetchError {
+    /// op.gg has no such account in the region.
+    NotFound,
+    /// Anything else: bot check, timeout, unrecognised page. Needs a person to look.
+    Failed(String),
+}
+
+#[async_trait]
+pub trait AccountSource: Send + Sync {
+    /// Fetches an account's data, with game counts for at least `seasons`.
+    async fn fetch(&self, account: &RiotId, seasons: &[u16]) -> Result<AccountStats, FetchError>;
+    /// Whether `fetch` would answer from its cache (no browser needed).
+    async fn is_cached(&self, account: &RiotId, seasons: &[u16]) -> bool;
+}
+
+/// The real vetter: fetches every account of every player, then applies [`judge`].
+pub struct RankVetter {
+    pub source: Arc<dyn AccountSource>,
+    /// Pause between players that needed the browser.
+    pub player_pause: Duration,
+}
+
+#[async_trait]
+impl Autovetter for RankVetter {
+    async fn vet_roster(&self, players: &[PlayerToVet], rules: &VetRules) -> anyhow::Result<VetResponse> {
+        // Re-checks look at rank only, so they skip the game-count pages.
+        let seasons = if rules.recheck { Vec::new() } else { rules.seasons() };
+        let mut verdicts = Vec::with_capacity(players.len());
+        let mut used_browser = false;
+        for player in players {
+            let mut needs_browser = false;
+            for a in &player.accounts {
+                needs_browser |= !self.source.is_cached(a, &seasons).await;
+            }
+            if needs_browser && used_browser && !self.player_pause.is_zero() {
+                tokio::time::sleep(self.player_pause).await;
+            }
+            used_browser |= needs_browser;
+            let mut results = Vec::with_capacity(player.accounts.len());
+            for a in &player.accounts {
+                results.push((a.clone(), self.source.fetch(a, &seasons).await));
+            }
+            let verdict = judge(player, &results, rules);
+            tracing::info!("vetted {} ({}): {:?} - {}", player.slot, player.accounts[0], verdict.status, verdict.reason);
+            verdicts.push(verdict);
+        }
+        Ok(VetResponse { status: VetStatus::combine(verdicts.iter().map(|v| v.status)), players: verdicts })
+    }
+}
+
+fn games_text(stats: &AccountStats, seasons: &[u16]) -> String {
+    seasons.iter().map(|s| format!("{s}: {}", stats.games_in(*s))).collect::<Vec<_>>().join(", ")
+}
+
+/// The best window total of games, for comparing accounts.
+fn best_window(stats: &AccountStats, rules: &VetRules) -> (u32, [u16; 2]) {
+    rules
+        .game_windows
+        .iter()
+        .map(|w| (stats.games_in(w[0]) + stats.games_in(w[1]), *w))
+        .max_by_key(|(n, _)| *n)
+        .unwrap_or((0, [0, 0]))
+}
+
+fn meets_games(stats: &AccountStats, rules: &VetRules) -> bool {
+    rules.game_windows.iter().any(|w| {
+        let (a, b) = (stats.games_in(w[0]), stats.games_in(w[1]));
+        a + b >= rules.min_total_games && a.max(b) >= rules.min_season_games
+    })
+}
+
+/// The rules, applied to one player's fetched accounts:
+///
+/// 1. An account op.gg doesn't know → denied (wrong Riot ID). An account that couldn't be
+///    read → manual review.
+/// 2. The **highest account** is the one with the highest counted rank (peak in
+///    `peak_season` or current rank, whichever is higher). Ties go to the earlier account.
+/// 3. Its rank must be at or below the cap. Over it → denied; in a re-check, approved as
+///    growth clause instead.
+/// 4. (Not in re-checks.) The highest account alone must meet the game minimums in one of
+///    the windows. Alts with more games are mentioned in the notes.
+pub fn judge(player: &PlayerToVet, results: &[(RiotId, Result<AccountStats, FetchError>)], rules: &VetRules) -> PlayerVerdict {
+    let verdict = |status, reason: String| PlayerVerdict {
+        slot: player.slot.clone(),
+        accounts: player.accounts.clone(),
+        status,
+        reason,
+        peak_rank: None,
+        growth_clause: false,
+        notes: Vec::new(),
+    };
+    let missing: Vec<String> = results
+        .iter()
+        .filter(|(_, r)| matches!(r, Err(FetchError::NotFound)))
+        .map(|(a, _)| format!("`{a}`"))
+        .collect();
+    if !missing.is_empty() {
+        return verdict(
+            VetStatus::Denied,
+            format!("{} not found on op.gg. Check the Riot ID (name#tag) and region.", missing.join(", ")),
+        );
+    }
+    let failed: Vec<String> = results
+        .iter()
+        .filter_map(|(a, r)| match r {
+            Err(FetchError::Failed(why)) => Some(format!("`{a}`: {why}")),
+            _ => None,
         })
+        .collect();
+    if !failed.is_empty() {
+        return verdict(VetStatus::ManualReview, format!("Couldn't check op.gg ({}). An admin needs to review.", failed.join("; ")));
+    }
+
+    let accounts: Vec<(&RiotId, &AccountStats)> =
+        results.iter().filter_map(|(a, r)| r.as_ref().ok().map(|s| (a, s))).collect();
+    let Some(&(first_id, first_stats)) = accounts.first() else {
+        return verdict(VetStatus::ManualReview, "No accounts to check.".into());
+    };
+    let mut best = (first_id, first_stats, first_stats.counted_rank(rules.peak_season));
+    for &(id, stats) in &accounts[1..] {
+        let rank = stats.counted_rank(rules.peak_season);
+        if rank.map(|r| r.0) > best.2.map(|r| r.0) {
+            best = (id, stats, rank);
+        }
+    }
+    let (top_id, top, counted) = best;
+    let rank_text = match counted {
+        Some((r, src)) => format!("{r} ({})", src.describe()),
+        None => format!("unranked (no {} or current solo rank)", rules.peak_season),
+    };
+    let which = if accounts.len() > 1 { format!("Highest account `{top_id}`: ") } else { String::new() };
+
+    let mut out = verdict(VetStatus::Approved, String::new());
+    out.peak_rank = counted.map(|(r, _)| r.to_string());
+
+    let over_cap = match (rules.rank_cap, counted) {
+        (Some(cap), Some((r, _))) => !cap.allows(&r),
+        _ => false,
+    };
+    let cap_text = rules.rank_cap.map(|c| format!("the {c} cap")).unwrap_or_else(|| "no rank cap".into());
+
+    if rules.recheck {
+        if over_cap {
+            out.growth_clause = true;
+            out.reason = format!("{which}{rank_text} is now above {cap_text}: growth clause.");
+        } else {
+            out.reason = format!("{which}{rank_text}, within {cap_text}.");
+        }
+        return out;
+    }
+    if over_cap {
+        out.status = VetStatus::Denied;
+        out.reason = format!("{which}{rank_text} is above {cap_text}.");
+        return out;
+    }
+
+    let seasons = rules.seasons();
+    for &(id, stats) in &accounts {
+        if std::ptr::eq(stats, top) {
+            continue;
+        }
+        let (theirs, window) = best_window(stats, rules);
+        let (mine, _) = best_window(top, rules);
+        if theirs > mine {
+            out.notes.push(format!(
+                "`{id}` has more solo queue games ({theirs} in {}+{}) than the highest account `{top_id}` ({mine}), \
+                 but games only count on the highest account.",
+                window[0], window[1]
+            ));
+        }
+    }
+    let windows: Vec<String> = rules.game_windows.iter().map(|w| format!("{}+{}", w[0], w[1])).collect();
+    if !meets_games(top, rules) {
+        out.status = VetStatus::Denied;
+        out.reason = format!(
+            "{which}not enough solo queue games ({}). Needs {} in two seasons combined ({}) with {} in one of them.",
+            games_text(top, &seasons),
+            rules.min_total_games,
+            windows.join(" or "),
+            rules.min_season_games
+        );
+        return out;
+    }
+    out.reason = format!("Eligible. {which}{rank_text}, within {cap_text}; solo queue games {}.", games_text(top, &seasons));
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use risen_shared::rank::RankCap;
+
+    fn id(s: &str) -> RiotId {
+        RiotId::parse(s).unwrap()
+    }
+
+    fn rank(s: &str) -> Rank {
+        Rank::parse(s).unwrap()
+    }
+
+    fn stats(current: Option<&str>, top: Option<&str>, games: &[(u16, u32)]) -> AccountStats {
+        AccountStats {
+            current_season: Some(2026),
+            current: current.map(rank),
+            season_top: top.map(rank),
+            past: BTreeMap::new(),
+            games: games.iter().copied().collect(),
+        }
+    }
+
+    fn rules(cap: &str) -> VetRules {
+        VetRules { rank_cap: RankCap::parse(cap), ..VetRules::for_split(2027) }
+    }
+
+    fn player(ids: &[&str]) -> PlayerToVet {
+        PlayerToVet { slot: "Mid".into(), accounts: ids.iter().map(|s| id(s)).collect(), input: None }
+    }
+
+    fn run(ids: &[&str], data: Vec<Result<AccountStats, FetchError>>, rules: &VetRules) -> PlayerVerdict {
+        let p = player(ids);
+        let results: Vec<_> = p.accounts.iter().cloned().zip(data).collect();
+        judge(&p, &results, rules)
+    }
+
+    #[test]
+    fn eligible_player() {
+        let v = run(&["Main#NA1"], vec![Ok(stats(Some("Emerald 2 40"), Some("Emerald 1 20"), &[(2025, 120), (2026, 160)]))], &rules("Emerald 1"));
+        assert_eq!(v.status, VetStatus::Approved, "{}", v.reason);
+        assert_eq!(v.peak_rank.as_deref(), Some("Emerald 1 20 LP"));
+        assert!(v.reason.contains("2025: 120, 2026: 160, 2027: 0"), "{}", v.reason);
+    }
+
+    #[test]
+    fn over_cap_is_denied_or_growth_clause_on_recheck() {
+        let data = || vec![Ok(stats(Some("Emerald 1 50"), Some("Diamond 4 10"), &[(2025, 300), (2026, 300)]))];
+        let v = run(&["Main#NA1"], data(), &rules("Emerald 1"));
+        assert_eq!(v.status, VetStatus::Denied);
+        assert!(v.reason.contains("Diamond 4 10 LP (2026 peak) is above the Emerald 1 cap"), "{}", v.reason);
+
+        let recheck = VetRules { recheck: true, ..rules("Emerald 1") };
+        let v = run(&["Main#NA1"], data(), &recheck);
+        assert_eq!(v.status, VetStatus::Approved);
+        assert!(v.growth_clause);
+        assert_eq!(v.peak_rank.as_deref(), Some("Diamond 4 10 LP"));
+    }
+
+    #[test]
+    fn current_rank_counts_when_higher_than_peak_season() {
+        // op.gg already shows 2027 as current; 2026 comes from the past-season table.
+        let mut s = stats(Some("Diamond 3 0"), Some("Diamond 3 0"), &[(2025, 300), (2026, 300)]);
+        s.current_season = Some(2027);
+        s.past.insert(2026, rank("Emerald 1 60"));
+        let v = run(&["Main#NA1"], vec![Ok(s)], &rules("Emerald 1"));
+        assert_eq!(v.status, VetStatus::Denied);
+        assert!(v.reason.contains("(current rank)"), "{}", v.reason);
+    }
+
+    #[test]
+    fn games_rules() {
+        let r = rules("Diamond 1");
+        // 200 combined but no season with 150.
+        let v = run(&["A#NA1"], vec![Ok(stats(None, None, &[(2025, 100), (2026, 100)]))], &r);
+        assert_eq!(v.status, VetStatus::Denied);
+        assert!(v.reason.contains("Needs 200 in two seasons combined (2025+2026 or 2026+2027) with 150"), "{}", v.reason);
+        // 2026+2027 window.
+        let v = run(&["A#NA1"], vec![Ok(stats(None, None, &[(2025, 10), (2026, 150), (2027, 60)]))], &r);
+        assert_eq!(v.status, VetStatus::Approved, "{}", v.reason);
+        assert!(v.reason.contains("unranked"), "{}", v.reason);
+    }
+
+    #[test]
+    fn highest_account_decides_and_alts_are_noted() {
+        let main = stats(Some("Emerald 3 0"), Some("Emerald 2 0"), &[(2025, 400), (2026, 400)]);
+        let smurf = stats(Some("Emerald 1 10"), Some("Emerald 1 30"), &[(2025, 20), (2026, 40)]);
+        let v = run(&["Main#NA1", "Smurf#NA2"], vec![Ok(main), Ok(smurf)], &rules("Emerald 1"));
+        assert_eq!(v.status, VetStatus::Denied, "games only count on the highest account");
+        assert!(v.reason.starts_with("Highest account `Smurf#NA2`"), "{}", v.reason);
+        assert_eq!(v.notes.len(), 1);
+        assert!(v.notes[0].contains("`Main#NA1` has more solo queue games (800 in 2025+2026)"), "{}", v.notes[0]);
+    }
+
+    #[test]
+    fn divine_and_no_cap() {
+        let s = || stats(Some("Master 350"), Some("Master 420"), &[(2025, 200), (2026, 200)]);
+        assert_eq!(run(&["A#NA1"], vec![Ok(s())], &rules("Master 399 LP")).status, VetStatus::Denied);
+        let v = run(&["A#NA1"], vec![Ok(s())], &VetRules::for_split(2027));
+        assert_eq!(v.status, VetStatus::Approved);
+        assert!(v.reason.contains("no rank cap"), "{}", v.reason);
+    }
+
+    #[test]
+    fn fetch_problems() {
+        let r = rules("Emerald 1");
+        let ok = || Ok(stats(None, None, &[(2025, 300), (2026, 300)]));
+        let v = run(&["A#NA1", "B#NA1"], vec![ok(), Err(FetchError::NotFound)], &r);
+        assert_eq!(v.status, VetStatus::Denied);
+        assert!(v.reason.contains("`B#NA1` not found on op.gg"), "{}", v.reason);
+        let v = run(&["A#NA1", "B#NA1"], vec![ok(), Err(FetchError::Failed("op.gg showed a bot check".into()))], &r);
+        assert_eq!(v.status, VetStatus::ManualReview);
+        assert!(v.reason.contains("`B#NA1`: op.gg showed a bot check"), "{}", v.reason);
     }
 }

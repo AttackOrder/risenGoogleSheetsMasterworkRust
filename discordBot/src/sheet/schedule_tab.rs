@@ -3,8 +3,12 @@
 //! Layout: one block of 4 columns per week (left tag, left score, right score, right
 //! tag) plus a black spacer column, starting at column B. Row 2 holds "Week N", row 3
 //! the date, rows 4+ the matches, then a few note rows.
+//!
+//! When the schedule is generated, every week gets Week 1's column widths, every match row
+//! the first match row's height, and every match cell the sheet's usual colours with black
+//! text, so highlights left in the template (black = streamed, grey = backup) don't carry over.
 
-use crate::google::sheets::{a1_range, grid_range, Grid};
+use crate::google::sheets::{a1_range, grid_range, Color, Grid};
 use crate::google::GoogleClient;
 use crate::schedule::standings::SeriesResult;
 use anyhow::{Context, Result};
@@ -73,6 +77,27 @@ pub struct ScheduleTab {
     pub match_start: usize,
     pub match_rows: usize,
     pub col_count: usize,
+    /// The usual background of team cells and of score cells (highlights ignored).
+    pub team_bg: Color,
+    pub score_bg: Color,
+}
+
+/// The most common colour among `cells`, ignoring black (the "streamed" highlight). Ties go
+/// to the lighter colour, so a grey "backup" highlight never wins a tie against white.
+fn usual_color(cells: impl Iterator<Item = Option<Color>>, fallback: Color) -> Color {
+    let mut counts: Vec<(Color, usize)> = Vec::new();
+    for c in cells.flatten().filter(|c| !c.is_black()) {
+        match counts.iter_mut().find(|(k, _)| *k == c) {
+            Some(entry) => entry.1 += 1,
+            None => counts.push((c, 1)),
+        }
+    }
+    let light = |c: Color| c.r + c.g + c.b;
+    counts
+        .into_iter()
+        .max_by(|a, b| a.1.cmp(&b.1).then(light(a.0).total_cmp(&light(b.0))))
+        .map(|(c, _)| c)
+        .unwrap_or(fallback)
 }
 
 /// What to write for one week when generating the schedule.
@@ -118,6 +143,14 @@ impl ScheduleTab {
                 .unwrap_or_else(|| grid.row_len().saturating_sub(match_start))
         });
         let score = |r: usize, c: usize| grid.text(r, c).parse::<u32>().ok();
+        let match_cells = |offsets: &'static [usize]| {
+            let rows = match_start..match_start + match_rows;
+            cols.iter()
+                .flat_map(move |&(col, _)| rows.clone().flat_map(move |r| offsets.iter().map(move |o| (r, col + o))))
+                .map(|(r, c)| grid.cell(r, c).bg)
+        };
+        let team_bg = usual_color(match_cells(&[0, 3]), Color::rgb(0xd9, 0xea, 0xd3));
+        let score_bg = usual_color(match_cells(&[1, 2]), Color::rgb(0xff, 0xff, 0xff));
         let weeks = cols
             .iter()
             .map(|&(col, number)| Week {
@@ -148,7 +181,61 @@ impl ScheduleTab {
             match_start,
             match_rows,
             col_count: grid.props.col_count,
+            team_bg,
+            score_bg,
         })
+    }
+
+    /// Formatting that makes `weeks` week blocks × `rows` match rows look alike: Week 1's
+    /// column widths on every block, the first match row's height on every match row, and
+    /// the usual colours with black text on every match cell. `widths`/`heights` are the
+    /// tab's sizes before any change (Week 1 and the first match row don't move).
+    pub fn uniform_format_requests(
+        &self,
+        weeks: usize,
+        rows: usize,
+        widths: &[Option<u32>],
+        heights: &[Option<u32>],
+    ) -> Vec<Value> {
+        let size = |dimension: &str, start: usize, end: usize, px: u32| {
+            json!({ "updateDimensionProperties": {
+                "range": { "sheetId": self.sheet_id, "dimension": dimension, "startIndex": start, "endIndex": end },
+                "properties": { "pixelSize": px },
+                "fields": "pixelSize"
+            }})
+        };
+        let mut requests = Vec::new();
+        for k in 0..weeks {
+            let start = self.first_col + k * self.stride;
+            for off in 0..self.stride {
+                if let Some(Some(px)) = widths.get(self.first_col + off) {
+                    requests.push(size("COLUMNS", start + off, start + off + 1, *px));
+                }
+            }
+        }
+        if let Some(Some(px)) = heights.get(self.match_start) {
+            requests.push(size("ROWS", self.match_start, self.match_start + rows, *px));
+        }
+        let black = Color::rgb(0, 0, 0);
+        let paint = |col: usize, width: usize, bg: Color| {
+            json!({ "repeatCell": {
+                "range": grid_range(self.sheet_id, self.match_start, self.match_start + rows, col, col + width),
+                "cell": { "userEnteredFormat": {
+                    "backgroundColorStyle": bg.to_style_json(),
+                    "textFormat": { "foregroundColorStyle": black.to_style_json() }
+                }},
+                // The plain colour fields are listed so they are cleared; the style fields win.
+                "fields": "userEnteredFormat.backgroundColor,userEnteredFormat.backgroundColorStyle,\
+                           userEnteredFormat.textFormat.foregroundColor,userEnteredFormat.textFormat.foregroundColorStyle"
+            }})
+        };
+        for k in 0..weeks {
+            let col = self.first_col + k * self.stride;
+            requests.push(paint(col, 1, self.team_bg));
+            requests.push(paint(col + 1, 2, self.score_bg));
+            requests.push(paint(col + 3, 1, self.team_bg));
+        }
+        requests
     }
 
     pub fn results(&self) -> Vec<SeriesResult> {
@@ -168,6 +255,7 @@ impl ScheduleTab {
         rows: usize,
     ) -> Result<()> {
         let rows = rows.max(1);
+        let (widths, heights) = client.dimension_sizes(spreadsheet_id, TAB).await?;
         let w0 = self.weeks.len();
         let w = plans.len().max(1);
         let r0 = self.match_rows.max(1);
@@ -225,6 +313,9 @@ impl ScheduleTab {
             }}}));
         }
         client.batch_update(spreadsheet_id, requests).await?;
+        client
+            .batch_update(spreadsheet_id, self.uniform_format_requests(w, rows, &widths, &heights))
+            .await?;
 
         // Values: labels, dates, matches; scores cleared.
         let last_col = block_start(w - 1) + 3;
@@ -327,5 +418,78 @@ mod tests {
         assert_eq!(results[0].winner, "RWZ");
         assert_eq!(results[2].winner, "GGS");
         assert!(tab.weeks[0].matches[1].involves("ribs", "CBT"));
+    }
+
+    #[test]
+    fn uniform_week_format() {
+        let cell = |t: &str, hex: u32| CellView {
+            text: t.into(),
+            bg: Some(Color::rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)),
+            ..Default::default()
+        };
+        let (green, grey, white, black) = (0xd9ead3, 0xbdbdbd, 0xffffff, 0x000000);
+        // Like the live sheet: Week 1's scores grey (backup highlight), Week 2's white with one
+        // black streamed match, and one team cell left black.
+        let header = row(&["", "Week 1", "", "", "", "", "Week 2"]);
+        let dates = row(&["", "Dec 13", "", "", "", "", "Dec 20"]);
+        let m1 = vec![cell("", black), cell("A", green), cell("", grey), cell("", grey), cell("B", green), cell("", black),
+                      cell("C", black), cell("", black), cell("", black), cell("D", black)];
+        let m2 = vec![cell("", black), cell("E", green), cell("", grey), cell("", grey), cell("F", green), cell("", black),
+                      cell("G", green), cell("", white), cell("", white), cell("H", green)];
+        let m3 = vec![cell("", black), cell("I", green), cell("", grey), cell("", grey), cell("J", green), cell("", black),
+                      cell("K", green), cell("", white), cell("", white), cell("L", green)];
+        let frame: Vec<CellView> = (0..10).map(|_| cell("", black)).collect();
+        let grid = Grid {
+            props: SheetProps { sheet_id: 4, title: TAB.into(), row_count: 8, col_count: 11 },
+            rows: vec![row(&[""]), header, dates, m1, m2, m3, frame],
+        };
+        let tab = ScheduleTab::parse(&grid, None).unwrap();
+        assert_eq!(tab.match_rows, 3);
+        assert_eq!(tab.team_bg, Color::rgb(0xd9, 0xea, 0xd3));
+        // Score cells: 6 grey, 4 white, 2 black (ignored), so grey is the most common here.
+        assert_eq!(tab.score_bg, Color::rgb(0xbd, 0xbd, 0xbd));
+        assert_eq!(
+            usual_color([Some(Color::rgb(0xbd, 0xbd, 0xbd)), Some(Color::rgb(255, 255, 255))].into_iter(), Color::rgb(1, 1, 1)),
+            Color::rgb(255, 255, 255),
+            "ties go to the lighter colour"
+        );
+        assert_eq!(usual_color([Some(Color::rgb(0, 0, 0))].into_iter(), Color::rgb(1, 2, 3)), Color::rgb(1, 2, 3));
+
+        // 4 weeks × 5 match rows; widths of Week 1 = 50,16,16,50,8.
+        let widths: Vec<Option<u32>> = [8, 50, 16, 16, 50, 8, 8, 8, 8, 8, 8].iter().map(|&w| Some(w)).collect();
+        let heights = vec![Some(12), Some(21), Some(21), Some(21), Some(21)];
+        let reqs = tab.uniform_format_requests(4, 5, &widths, &heights);
+        let col_sizes: Vec<(u64, u64)> = reqs
+            .iter()
+            .filter(|r| r["updateDimensionProperties"]["range"]["dimension"] == "COLUMNS")
+            .map(|r| {
+                let u = &r["updateDimensionProperties"];
+                (u["range"]["startIndex"].as_u64().unwrap(), u["properties"]["pixelSize"].as_u64().unwrap())
+            })
+            .collect();
+        let expected: Vec<(u64, u64)> =
+            (0..4).flat_map(|k| [50, 16, 16, 50, 8].into_iter().enumerate().map(move |(o, w)| (1 + 5 * k + o as u64, w))).collect();
+        assert_eq!(col_sizes, expected);
+        let rows_req = reqs.iter().find(|r| r["updateDimensionProperties"]["range"]["dimension"] == "ROWS").unwrap();
+        assert_eq!(rows_req["updateDimensionProperties"]["range"]["startIndex"], 3);
+        assert_eq!(rows_req["updateDimensionProperties"]["range"]["endIndex"], 8);
+        assert_eq!(rows_req["updateDimensionProperties"]["properties"]["pixelSize"], 21);
+
+        let paints: Vec<&serde_json::Value> = reqs.iter().filter_map(|r| r.get("repeatCell")).collect();
+        assert_eq!(paints.len(), 12, "team, scores, team for each of 4 weeks");
+        for p in &paints {
+            assert_eq!(p["range"]["startRowIndex"], 3);
+            assert_eq!(p["range"]["endRowIndex"], 8);
+            let tf = &p["cell"]["userEnteredFormat"]["textFormat"];
+            assert_eq!(tf["foregroundColorStyle"]["rgbColor"], Color::rgb(0, 0, 0).to_json());
+            let fields = p["fields"].as_str().unwrap();
+            for f in ["backgroundColor,", "backgroundColorStyle,", "foregroundColor,", "foregroundColorStyle"] {
+                assert!(fields.contains(&format!("userEnteredFormat.{}", if f.starts_with("fore") { format!("textFormat.{f}") } else { f.to_string() })), "{fields}");
+            }
+            assert!(!fields.contains(' '), "{fields}");
+        }
+        let week4_scores = paints.iter().find(|p| p["range"]["startColumnIndex"] == 17).unwrap();
+        assert_eq!(week4_scores["range"]["endColumnIndex"], 19);
+        assert_eq!(week4_scores["cell"]["userEnteredFormat"]["backgroundColorStyle"]["rgbColor"], tab.score_bg.to_json());
     }
 }

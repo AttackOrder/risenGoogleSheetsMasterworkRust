@@ -27,7 +27,8 @@ Anything that talks to Discord or Google: slash command handling, Drive copies a
 sheet edits themselves (inserting rows/columns, copying formatting, drawing the bracket). Check
 these on a **test season** before a real one:
 1. `/newseason … tournament_name:Test`
-2. add 6–8 teams with fake Riot IDs (the stub vetter approves them)
+2. add 6–8 teams with fake Riot IDs (run the backend with `VETTER=stub` so they're approved, or
+   use `override: True`)
 3. `/generatematches`, `/generatecodes`
 4. report every match, including a correction by an admin
 5. check standings order, bracket seeding and advancement, roster lock behaviour

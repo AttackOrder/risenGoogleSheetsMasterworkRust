@@ -1,6 +1,7 @@
 //! Admin commands: /newseason, /addteam, /generatematches, /generatecodes, /seedplayoffs.
 
-use super::{log, reply, require_admin, verdict_lines, Context, Error};
+use super::{log, reply, require_admin, Context, Error};
+use risen_shared::vetting::VetStatus;
 use crate::league::{self, date_label};
 use crate::riot_codes::CodeRequest;
 use crate::schedule::pairing::{
@@ -11,7 +12,8 @@ use crate::schedule::Format;
 use crate::season::{self, GroupRows, SeasonMeta};
 use crate::sheet::bracket::BracketTab;
 use crate::sheet::schedule_tab::{ScheduleTab, WeekPlan};
-use crate::sheet::teams::{NewTeam, Slot, TeamsTab};
+use crate::sheet::teams::{NewTeam, PlayerCell, Slot, TeamRow, TeamsTab, PLAYER_SLOTS};
+use crate::sheet::settings::{self as sheet_settings, CapSetting, StoredCap};
 use crate::sheet::{self, CodeRow};
 use anyhow::{bail, Context as _};
 use chrono::{Duration, NaiveDate};
@@ -29,6 +31,8 @@ pub async fn newseason(
     #[max = 2100]
     year: i32,
     #[description = "Tournament name, e.g. Unstoppable"] tournament_name: String,
+    #[description = "Rank cap for vetting: Emerald 1, Master 399 LP, GM cutoff or none (default from config)"]
+    rank_cap: Option<String>,
 ) -> Result<(), Error> {
     ctx.defer_ephemeral().await?;
     require_admin(ctx).await?;
@@ -38,6 +42,17 @@ pub async fn newseason(
         bail!("no template sheet is configured (google.template_spreadsheet_id); run `risen-bot setup-template` first");
     }
     let (season_name, tournament) = (season.trim().to_string(), tournament_name.trim().to_string());
+    // The cap is stored in the sheet; vetting reads it from there, whatever the sheet is called.
+    let (cap, cap_source) = match rank_cap.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        Some(text) => (parse_cap(text)?, "set with `rank_cap`".to_string()),
+        None => match cfg.vetting.default_cap_for(&tournament) {
+            Some(cap) => (cap, format!("the config default for {tournament}")),
+            None => (
+                CapSetting::NoCap,
+                format!("⚠️ {tournament} has no default in `[vetting.rank_caps]`, so there is no cap; set one with /setrankcap"),
+            ),
+        },
+    };
     let title = cfg.season_title(&season_name, year, &tournament);
 
     let active = season::active_season_files(&data.google, cfg).await?;
@@ -79,8 +94,9 @@ pub async fn newseason(
         },
     };
     new_season.save_meta(&data.google).await?;
+    sheet_settings::write_rank_cap(&data.google, &file.id, cap).await?;
 
-    let mut notes = Vec::new();
+    let mut notes = vec![format!("Rank cap: **{cap}** ({cap_source}).")];
     if let Err(e) = data.google.drive_share_anyone_reader(&file.id).await {
         tracing::warn!("could not share {title} publicly: {e:#}");
         notes.push(format!(
@@ -91,11 +107,16 @@ pub async fn newseason(
     if !retired.is_empty() {
         notes.push(format!("Previous {tournament} season(s) are no longer active: {}", retired.join(", ")));
     }
-    log(ctx, format!("📄 New season **{title}** created by {}: {}", ctx.author().name, new_season.url)).await;
+    log(
+        ctx,
+        format!("📄 New season **{title}** created by {} (rank cap {cap}): {}", ctx.author().name, new_season.url),
+    )
+    .await;
     reply(ctx, format!("Created **{title}**: {}\n{}", new_season.url, notes.join("\n"))).await
 }
 
-/// Register a team. Every player is vetted first; the team is added only if all are approved.
+/// Register a team. Players are added purple (not vetted yet); vet them with /vet.
+// /vet turns passing names back to the normal colour and failing ones red.
 #[poise::command(slash_command, guild_only, ephemeral)]
 #[allow(clippy::too_many_arguments)]
 pub async fn addteam(
@@ -118,21 +139,7 @@ pub async fn addteam(
 ) -> Result<(), Error> {
     ctx.defer_ephemeral().await?;
     require_admin(ctx).await?;
-    let data = ctx.data();
-    let region = data.cfg.league.region.clone();
-
-    let name = team_name.trim().to_string();
-    let tag = short_tag.trim().to_uppercase();
-    if name.is_empty() {
-        bail!("the team name is empty");
-    }
-    if !(1..=6).contains(&tag.chars().count()) || !tag.chars().all(char::is_alphanumeric) {
-        bail!("the short tag must be 1–6 letters or digits");
-    }
-    let group = group.map(|g| g.trim().to_uppercase()).unwrap_or_else(|| "A".into());
-    if !(1..=3).contains(&group.len()) || !group.chars().all(|c| c.is_ascii_alphanumeric()) {
-        bail!("the group must be a letter such as A or B");
-    }
+    let region = ctx.data().cfg.league.region.clone();
 
     // Parse every player.
     let inputs = [Some(top), Some(jungle), Some(mid), Some(bottom), Some(support), sub1, sub2, sub3, sub4, sub5];
@@ -149,7 +156,68 @@ pub async fn addteam(
     if !errors.is_empty() {
         bail!("some players could not be read:\n{}", errors.join("\n"));
     }
+    add_team(ctx, &team_name, &short_tag, &manager, players, group, tournament).await
+}
 
+/// Register a team from one multi op.gg link: Top, Jungle, Mid, Bottom, Support, then subs.
+// Each account in the link is one player, in the link's order (5–10 accounts). Players are
+// added purple, like /addteam; vet them with /vet.
+#[poise::command(slash_command, guild_only, ephemeral)]
+pub async fn addteammulti(
+    ctx: Context<'_>,
+    #[description = "Team name"] team_name: String,
+    #[description = "Short tag, e.g. GGS"] short_tag: String,
+    #[description = "Team manager (also the captain)"] manager: serenity::User,
+    #[description = "Multi op.gg link: Top, Jungle, Mid, Bottom, Support, then up to 5 subs"] roster: String,
+    #[description = "Division/group letter (default A)"] group: Option<String>,
+    #[description = "Tournament (needed when several are running)"] tournament: Option<String>,
+) -> Result<(), Error> {
+    ctx.defer_ephemeral().await?;
+    require_admin(ctx).await?;
+    let region = ctx.data().cfg.league.region.clone();
+    let players = roster_from_multi(opgg::parse_player_input(&roster, &region)?)?;
+    add_team(ctx, &team_name, &short_tag, &manager, players, group, tournament).await
+}
+
+/// One player per account, in order: Top, Jungle, Mid, Bottom, Support, Sub 1–5.
+fn roster_from_multi(accounts: Vec<RiotId>) -> anyhow::Result<Vec<(Slot, Vec<RiotId>)>> {
+    if !(5..=PLAYER_SLOTS).contains(&accounts.len()) {
+        bail!(
+            "the link has {} account{}; a roster needs 5 to {PLAYER_SLOTS} \
+             (Top, Jungle, Mid, Bottom, Support, then subs, in that order)",
+            accounts.len(),
+            if accounts.len() == 1 { "" } else { "s" }
+        );
+    }
+    Ok(accounts.into_iter().enumerate().map(|(i, a)| (Slot::from_index(i), vec![a])).collect())
+}
+
+/// Shared by /addteam and /addteammulti: checks and writes the team, players purple.
+async fn add_team(
+    ctx: Context<'_>,
+    team_name: &str,
+    short_tag: &str,
+    manager: &serenity::User,
+    players: Vec<(Slot, Vec<RiotId>)>,
+    group: Option<String>,
+    tournament: Option<String>,
+) -> Result<(), Error> {
+    let data = ctx.data();
+    let region = data.cfg.league.region.clone();
+    let name = team_name.trim().to_string();
+    let tag = short_tag.trim().to_uppercase();
+    if name.is_empty() {
+        bail!("the team name is empty");
+    }
+    if !(1..=6).contains(&tag.chars().count()) || !tag.chars().all(char::is_alphanumeric) {
+        bail!("the short tag must be 1–6 letters or digits");
+    }
+    let group = group.map(|g| g.trim().to_uppercase()).unwrap_or_else(|| "A".into());
+    if !(1..=3).contains(&group.len()) || !group.chars().all(|c| c.is_ascii_alphanumeric()) {
+        bail!("the group must be a letter such as A or B");
+    }
+
+    let mut errors = Vec::new();
     let season = season::resolve(&data.google, &data.cfg, tournament.as_deref()).await?;
     let teams = TeamsTab::load(&data.google, &season.spreadsheet_id, &region).await?;
     if let Some(t) = teams.find_tag(&tag) {
@@ -173,30 +241,18 @@ pub async fn addteam(
         bail!("roster not added:\n{}", errors.join("\n"));
     }
 
-    let verdict = data
-        .vetter
-        .vet(players.iter().map(|(s, a)| (s.label(), a.clone())).collect())
-        .await?;
-    if !verdict.approved {
-        return reply(
-            ctx,
-            format!("❌ **{name} ({tag})** was not approved. Nothing was added.\n{}", verdict_lines(&verdict)),
-        )
-        .await;
-    }
-
     let _guard = data.lock(&season.spreadsheet_id).await;
     let mut teams = TeamsTab::load(&data.google, &season.spreadsheet_id, &region).await?;
     if teams.find_tag(&tag).is_some() {
-        bail!("tag `{tag}` was registered while vetting ran");
+        bail!("tag `{tag}` was registered by someone else just now");
     }
     if teams.ensure_free_row(&data.google, &season.spreadsheet_id, &group).await? {
         teams = TeamsTab::load(&data.google, &season.spreadsheet_id, &region).await?;
     }
     let row = teams.free_row(&group).context("no free row in that group")?;
-    let mut roster: Vec<(Vec<RiotId>, bool)> = vec![(Vec::new(), false); 10];
-    for ((slot, accounts), v) in players.iter().zip(&verdict.players) {
-        roster[slot.index()] = (accounts.clone(), v.growth_clause);
+    let mut roster: Vec<Vec<RiotId>> = vec![Vec::new(); 10];
+    for (slot, accounts) in &players {
+        roster[slot.index()] = accounts.clone();
     }
     let new_team = NewTeam {
         name: name.clone(),
@@ -208,29 +264,14 @@ pub async fn addteam(
     data.google
         .batch_update(&season.spreadsheet_id, teams.new_team_requests(row, &new_team, &region))
         .await?;
-    let today = data.today().format("%-m/%-d/%Y").to_string();
-    for ((_, accounts), v) in players.iter().zip(&verdict.players) {
-        if v.growth_clause {
-            let player = accounts.first().map(|a| a.to_string()).unwrap_or_default();
-            sheet::append_gc_row(
-                &data.google,
-                &season.spreadsheet_id,
-                &player,
-                v.peak_rank.as_deref().unwrap_or(""),
-                &name,
-                &tag,
-                &today,
-            )
-            .await?;
-        }
-    }
-
     let summary = format!(
-        "**{name} ({tag})** added to {} {group} of **{}**, manager <@{}>.\n{}",
+        "**{name} ({tag})** added to {} {group} of **{}**, manager <@{}>. Its {} players are purple until \
+         vetted: run `/vet tournament:{}`.",
         teams.group_word,
         season.title,
         manager.id,
-        verdict_lines(&verdict)
+        players.len(),
+        season.meta.tournament
     );
     log(ctx, format!("🆕 {summary}\nAdded by {}.", ctx.author().name)).await;
     reply(ctx, format!("✅ {summary}\n{}", season.url)).await
@@ -543,4 +584,298 @@ pub async fn seedplayoffs(
     let seeds = league::seed_playoffs(data, &mut season).await?;
     log(ctx, format!("🏆 Playoff seeds for **{}** set by {}: {seeds}", season.title, ctx.author().name)).await;
     reply(ctx, format!("✅ Seeds: {seeds}\n{}", season.url)).await
+}
+
+/// Re-check rostered players' ranks; anyone now above the cap is marked as growth clause.
+// Marked players get the Growth Clause colour and a GC Tracker row. Results are posted in the log
+// channel team by team, because a whole league can take longer than Discord's 15-minute reply window.
+#[poise::command(slash_command, guild_only, ephemeral)]
+pub async fn checkgrowth(
+    ctx: Context<'_>,
+    #[description = "Only this team (tag); default every team"] team: Option<String>,
+    #[description = "Tournament (needed when several are running)"] tournament: Option<String>,
+) -> Result<(), Error> {
+    ctx.defer_ephemeral().await?;
+    require_admin(ctx).await?;
+    let data = ctx.data();
+    let region = data.cfg.league.region.clone();
+    let season = season::resolve(&data.google, &data.cfg, tournament.as_deref()).await?;
+    let (rules, cap_note) = super::vet_rules(data, &season, true).await?;
+    if let Some(note) = cap_note {
+        bail!("can't check the growth clause: {note}");
+    }
+    let teams = TeamsTab::load(&data.google, &season.spreadsheet_id, &region).await?;
+    let wanted = team.map(|t| t.trim().to_uppercase());
+    let targets: Vec<_> = teams.teams.iter().filter(|t| wanted.as_ref().is_none_or(|w| &t.tag == w)).cloned().collect();
+    if targets.is_empty() {
+        bail!("no team matches `{}`", wanted.unwrap_or_default());
+    }
+    // Purple (not vetted yet) and red (failed) names aren't approved players: skip them.
+    let counts = |p: &&crate::sheet::teams::PlayerCell| !p.accounts.is_empty() && !p.is_pending() && !p.is_failed();
+    let players: usize = targets.iter().map(|t| t.players.iter().filter(counts).count()).sum();
+    reply(
+        ctx,
+        format!(
+            "⏳ Re-checking {players} players on {} team{} against the {} cap. Results go to the log channel, team by team.",
+            targets.len(),
+            if targets.len() == 1 { "" } else { "s" },
+            rules.rank_cap.map(|c| c.to_string()).unwrap_or_default()
+        ),
+    )
+    .await?;
+    log(ctx, format!("🔎 Growth-clause check of {} started by {}.", season.title, ctx.author().name)).await;
+
+    let today = data.today().format("%-m/%-d/%Y").to_string();
+    let mut new_gc = 0;
+    for t in &targets {
+        let slots: Vec<(Slot, Vec<RiotId>)> = (0..10)
+            .map(Slot::from_index)
+            .filter(|s| counts(&&t.players[s.index()]))
+            .map(|s| (s, t.players[s.index()].accounts.clone()))
+            .collect();
+        if slots.is_empty() {
+            continue;
+        }
+        let resp = match data.vetter.vet(slots.iter().map(|(s, a)| (s.label(), a.clone())).collect(), rules.clone()).await {
+            Ok(r) => r,
+            Err(e) => {
+                log(ctx, format!("⚠️ **{}**: couldn't re-check ({e:#}).", t.tag)).await;
+                continue;
+            }
+        };
+        // Players already in the GC Tracker stay as they are.
+        let tracked: Vec<String> = data
+            .google
+            .values_get(&season.spreadsheet_id, &sheet::gc_players_range())
+            .await
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|row| row.first().map(|s| s.trim().to_lowercase()))
+            .collect();
+        let _guard = data.lock(&season.spreadsheet_id).await;
+        let fresh = TeamsTab::load(&data.google, &season.spreadsheet_id, &region).await?;
+        let Some(row) = fresh.find_tag(&t.tag).map(|r| r.row) else { continue };
+        let mut lines = Vec::new();
+        let mut requests = Vec::new();
+        for ((slot, accounts), v) in slots.iter().zip(&resp.players) {
+            let main = accounts[0].to_string();
+            if v.growth_clause && !tracked.contains(&main.to_lowercase()) {
+                requests.push(fresh.player_color_request(row, *slot, fresh.legend.growth));
+                sheet::append_gc_row(
+                    &data.google,
+                    &season.spreadsheet_id,
+                    &main,
+                    v.peak_rank.as_deref().unwrap_or(""),
+                    &t.name,
+                    &t.tag,
+                    &today,
+                )
+                .await?;
+                new_gc += 1;
+                lines.push(format!("📈 {} `{main}`: {} Marked as growth clause.", slot.label(), v.reason));
+            } else if v.status != VetStatus::Approved {
+                lines.push(format!("⚠️ {} `{main}`: {}", slot.label(), v.reason));
+            }
+        }
+        if !requests.is_empty() {
+            data.google.batch_update(&season.spreadsheet_id, requests).await?;
+        }
+        let body = if lines.is_empty() { "no changes.".to_string() } else { format!("\n{}", lines.join("\n")) };
+        log(ctx, format!("**{}** ({}): {body}", t.tag, t.name)).await;
+    }
+    log(ctx, format!("✅ Growth-clause check of {} done: {new_gc} new growth-clause player(s).", season.title)).await;
+    Ok(())
+}
+
+fn parse_cap(text: &str) -> anyhow::Result<CapSetting> {
+    CapSetting::parse(text).with_context(|| {
+        format!("`{text}` isn't a rank cap. Use a rank such as `Emerald 1` or `Master 399 LP`, `GM cutoff`, or `none`.")
+    })
+}
+
+/// Set the season's rank cap for vetting (stored in the sheet's hidden Bot Settings tab).
+#[poise::command(slash_command, guild_only, ephemeral)]
+pub async fn setrankcap(
+    ctx: Context<'_>,
+    #[description = "Emerald 1, Master 399 LP, GM cutoff (uses gm_cutoff_lp) or none"] cap: String,
+    #[description = "Tournament (needed when several are running)"] tournament: Option<String>,
+) -> Result<(), Error> {
+    ctx.defer_ephemeral().await?;
+    require_admin(ctx).await?;
+    let data = ctx.data();
+    let cap = parse_cap(cap.trim())?;
+    let season = season::resolve(&data.google, &data.cfg, tournament.as_deref()).await?;
+    let previous = {
+        let _guard = data.lock(&season.spreadsheet_id).await;
+        sheet_settings::write_rank_cap(&data.google, &season.spreadsheet_id, cap).await?
+    };
+    let previous = match previous {
+        StoredCap::Set(p) => p.to_string(),
+        StoredCap::Missing => "not set".into(),
+        StoredCap::Invalid(text) => format!("`{text}` (unreadable)"),
+    };
+    let mut text = format!("Rank cap for **{}** is now **{cap}** (was {previous}).", season.title);
+    if let Err(why) = cap.resolve(data.cfg.vetting.gm_cutoff_lp) {
+        if cap != CapSetting::NoCap {
+            text.push_str(&format!("\n⚠️ {why}"));
+        }
+    }
+    log(ctx, format!("🎚️ {text} Set by {}.", ctx.author().name)).await;
+    reply(ctx, text).await
+}
+
+/// Vet every purple (not yet vetted) name on the roster list. Failures turn red.
+// Passing names get the Rostered Player colour; failing ones turn red with the reason as a cell
+// note; names op.gg couldn't be checked for stay purple for the next /vet. Results are posted
+// to the log channel team by team, since a full league can outlast Discord's 15-minute reply window.
+#[poise::command(slash_command, guild_only, ephemeral)]
+pub async fn vet(
+    ctx: Context<'_>,
+    #[description = "Tournament name (e.g. Unstoppable) or the sheet's full title"] tournament: String,
+    #[description = "Only this team (tag); default every team"] team: Option<String>,
+) -> Result<(), Error> {
+    ctx.defer_ephemeral().await?;
+    require_admin(ctx).await?;
+    let data = ctx.data();
+    let region = data.cfg.league.region.clone();
+    let season = season::resolve(&data.google, &data.cfg, Some(&tournament)).await?;
+    let (rules, cap_note) = super::vet_rules(data, &season, false).await?;
+    let teams = TeamsTab::load(&data.google, &season.spreadsheet_id, &region).await?;
+    let wanted = team.map(|t| t.trim().to_uppercase());
+
+    // Every team's purple names, by slot.
+    let queue: Vec<(TeamRow, Vec<(Slot, PlayerCell)>)> = teams
+        .teams
+        .iter()
+        .filter(|t| wanted.as_ref().is_none_or(|w| &t.tag == w))
+        .filter_map(|t| {
+            let pending: Vec<_> = (0..PLAYER_SLOTS)
+                .map(Slot::from_index)
+                .filter(|s| t.players[s.index()].is_pending())
+                .map(|s| (s, t.players[s.index()].clone()))
+                .collect();
+            (!pending.is_empty()).then(|| (t.clone(), pending))
+        })
+        .collect();
+    let scope = wanted.as_ref().map(|w| format!(" for team `{w}`")).unwrap_or_default();
+    if queue.is_empty() {
+        return reply(ctx, format!("No purple (unvetted) names on **{}**{scope}.", season.title)).await;
+    }
+    let total: usize = queue.iter().map(|(_, p)| p.len()).sum();
+    let mut start = format!(
+        "⏳ Vetting {total} purple name{} on {} team{} of **{}** on op.gg (about 20 seconds per account). \
+         Results go to the log channel team by team.",
+        if total == 1 { "" } else { "s" },
+        queue.len(),
+        if queue.len() == 1 { "" } else { "s" },
+        season.title
+    );
+    if let Some(note) = &cap_note {
+        start.push_str(&format!("\n⚠️ {note}"));
+    }
+    reply(ctx, &start).await?;
+    log(ctx, format!("🔎 Vetting {total} name(s) on {}{scope}, started by {}.", season.title, ctx.author().name)).await;
+
+    let (mut passed, mut failed, mut held) = (0, 0, 0);
+    for (t, pending) in &queue {
+        let (readable, unreadable): (Vec<_>, Vec<_>) = pending.iter().partition(|(_, p)| !p.accounts.is_empty());
+        let resp = if readable.is_empty() {
+            None
+        } else {
+            let players = readable.iter().map(|(s, p)| (s.label(), p.accounts.clone())).collect();
+            match data.vetter.vet(players, rules.clone()).await {
+                Ok(r) => Some(r),
+                Err(e) => {
+                    held += readable.len();
+                    log(ctx, format!("⚠️ **{}**: couldn't vet ({e:#}). Its names stay purple.", t.tag)).await;
+                    None
+                }
+            }
+        };
+
+        let _guard = data.lock(&season.spreadsheet_id).await;
+        let fresh = TeamsTab::load(&data.google, &season.spreadsheet_id, &region).await?;
+        let Some(now) = fresh.find_tag(&t.tag) else {
+            log(ctx, format!("⚠️ **{}** is no longer on the sheet; skipped.", t.tag)).await;
+            continue;
+        };
+        // Only recolour a cell that still holds the name that was vetted.
+        let unchanged = |slot: Slot, cell: &PlayerCell| now.players[slot.index()].text == cell.text;
+        let mut requests = Vec::new();
+        let mut lines = Vec::new();
+        for (slot, cell) in &unreadable {
+            if unchanged(*slot, cell) {
+                let why = "not a Riot ID (name#tag) or op.gg link";
+                requests.push(fresh.player_vetted_request(now.row, *slot, fresh.legend.failed, why));
+                lines.push(format!("❌ {} `{}`: {why}", slot.label(), cell.text));
+                failed += 1;
+            }
+        }
+        if let Some(resp) = &resp {
+            for ((slot, cell), v) in readable.iter().zip(&resp.players) {
+                if !unchanged(*slot, cell) {
+                    lines.push(format!("↷ {} `{}`: changed while vetting; left alone.", slot.label(), cell.text));
+                    continue;
+                }
+                match v.status {
+                    VetStatus::Approved => {
+                        requests.push(fresh.player_vetted_request(now.row, *slot, fresh.legend.rostered, ""));
+                        lines.push(format!("✅ {} `{}`: {}", slot.label(), cell.text, v.reason));
+                        passed += 1;
+                    }
+                    VetStatus::Denied => {
+                        let mut note = v.reason.clone();
+                        for n in &v.notes {
+                            note.push_str(&format!("\n{n}"));
+                        }
+                        requests.push(fresh.player_vetted_request(now.row, *slot, fresh.legend.failed, &note));
+                        lines.push(format!("❌ {} `{}`: {}", slot.label(), cell.text, v.reason));
+                        failed += 1;
+                    }
+                    VetStatus::ManualReview => {
+                        lines.push(format!("🔍 {} `{}`: {} Stays purple.", slot.label(), cell.text, v.reason));
+                        held += 1;
+                    }
+                }
+                lines.extend(v.notes.iter().map(|n| format!("   • {n}")));
+            }
+        }
+        if !requests.is_empty() {
+            data.google.batch_update(&season.spreadsheet_id, requests).await?;
+        }
+        if !lines.is_empty() {
+            log(ctx, format!("**{}** ({}):\n{}", t.tag, t.name, lines.join("\n"))).await;
+        }
+    }
+
+    let mut done = format!("✅ Vetting of **{}**{scope} done: {passed} passed, {failed} failed (now red)", season.title);
+    if held > 0 {
+        done.push_str(&format!(", {held} still purple (op.gg couldn't be checked; run /vet again or check by hand)"));
+    }
+    done.push('.');
+    log(ctx, &done).await;
+    // The interaction may have expired on a long run; the log channel has the result anyway.
+    if let Err(e) = reply(ctx, &done).await {
+        tracing::warn!("couldn't send the /vet summary reply: {e:#}");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn multi_link_roster_order() {
+        let link = "https://op.gg/lol/multisearch/na?summoners=A%23NA1%2CB%23NA1%2CC%23NA1%2CD%23NA1%2CE%23NA1%2CF%23NA1";
+        let players = roster_from_multi(opgg::parse_player_input(link, "na").unwrap()).unwrap();
+        let got: Vec<String> = players.iter().map(|(s, a)| format!("{}={}", s.label(), a[0])).collect();
+        assert_eq!(got, ["Top=A#NA1", "Jungle=B#NA1", "Mid=C#NA1", "Bottom=D#NA1", "Support=E#NA1", "Sub 1=F#NA1"]);
+        assert!(players.iter().all(|(_, a)| a.len() == 1));
+
+        let four = opgg::parse_player_input("A#NA1, B#NA1, C#NA1, D#NA1", "na").unwrap();
+        assert!(roster_from_multi(four).unwrap_err().to_string().contains("4 accounts"));
+        let eleven: Vec<RiotId> = (0..11).map(|i| RiotId::parse(&format!("P{i}#NA1")).unwrap()).collect();
+        assert!(roster_from_multi(eleven).is_err());
+    }
 }

@@ -12,7 +12,10 @@ use axum::{
     routing::{get, post},
     Json, Router,
 };
-use risen_shared::{opgg, vetting::VetRequest};
+use risen_shared::{
+    opgg,
+    vetting::{VetRequest, VetRules},
+};
 use serde_json::json;
 use std::sync::Arc;
 
@@ -23,6 +26,8 @@ pub struct AppState {
     pub api_key: Option<String>,
     /// op.gg region accepted in raw `input`, e.g. `na`.
     pub region: String,
+    /// Rules used when a request doesn't send its own.
+    pub default_rules: VetRules,
 }
 
 pub fn router(state: AppState) -> Router {
@@ -67,7 +72,11 @@ async fn vet(State(state): State<AppState>, headers: HeaderMap, Json(mut req): J
             }
         }
     }
-    match state.vetter.vet_roster(&req.players).await {
+    let rules = req.rules.clone().unwrap_or_else(|| state.default_rules.clone());
+    if rules.game_windows.is_empty() {
+        return error(StatusCode::BAD_REQUEST, "rules.game_windows is empty");
+    }
+    match state.vetter.vet_roster(&req.players, &rules).await {
         Ok(resp) => Json(resp).into_response(),
         Err(e) => {
             tracing::error!("autovetter failed: {e:#}");
@@ -96,6 +105,7 @@ mod tests {
             vetter: Arc::new(StubAutovetter),
             api_key: Some("secret".into()),
             region: "na".into(),
+            default_rules: VetRules::for_split(2027),
         })
     }
 
@@ -126,7 +136,7 @@ mod tests {
         assert_eq!(resp.status(), StatusCode::OK);
         let bytes = to_bytes(resp.into_body(), usize::MAX).await.unwrap();
         let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(v["approved"], true);
+        assert_eq!(v["status"], "approved");
         assert_eq!(v["players"][0]["accounts"][0]["game_name"], "Chosen");
         assert_eq!(v["players"][1]["slot"], "Player 2");
         assert_eq!(v["players"][1]["accounts"].as_array().unwrap().len(), 2);

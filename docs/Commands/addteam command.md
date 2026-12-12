@@ -24,17 +24,26 @@ tags: [command, admin]
 1. **Parse** every player. Any unreadable entry stops the command and lists the problems.
 2. **Duplicate checks** against the season: tag, team name, any account (including alts) already
    on a team, or the same account listed twice in this roster.
-3. **Vet** the whole roster in one request ([[Autovetter]]).
-4. **Any denial**: nothing is added; you get a private reply with ✅/❌ and the reason for every
-   player.
-5. **All approved**:
+3. **Adds the team without vetting**:
    - finds or creates a free row in the group ([[Teams and Standings Tab]]);
    - writes name, tag, W/L 0–0, manager's username and hidden Discord ID;
-   - writes each player (main account shown, multi-op.gg link for alts), coloured Rostered Player
-     or Growth Clause;
+   - writes each player (main account shown, multi-op.gg link for alts), coloured **purple**
+     (not vetted yet);
    - writes the "op gg" multi-search of the starters;
-   - adds a [[GC Tracker Tab]] row for each growth-clause player;
    - replies and posts to the log channel.
+4. Vet the purple names later with [[vet command]]: passing names get the Rostered Player colour,
+   failing ones turn red.
 
-The sheet is locked for writing during step 5 and the tag is re-checked, so two admins adding
+## /addteammulti
+Same as `/addteam`, but the whole roster comes from **one multi op.gg link**:
+
+```text
+/addteammulti team_name:SynGG Guo Next short_tag:GGS manager:@guo1 roster:<multi op.gg link>
+```
+
+The link's accounts fill the slots **in order**: Top, Jungle, Mid, Bottom, Support, then Sub 1–5.
+It needs 5 to 10 accounts, each one player (no alts; use `/addteam` for players with alts).
+`group` and `tournament` work as above. A list of Riot IDs in that order also works.
+
+The sheet is locked for writing during step 3 and the tag is re-checked, so two admins adding
 teams at once can't collide ([[Bot Framework and Permissions]]).

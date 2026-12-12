@@ -14,7 +14,9 @@ use anyhow::{bail, Result};
 use chrono::{NaiveDate, NaiveTime, Utc};
 use chrono_tz::Tz;
 use poise::serenity_prelude as serenity;
-use risen_shared::vetting::VetResponse;
+use crate::sheet::settings::{self, StoredCap};
+use risen_shared::vetting::{VetResponse, VetRules, VetStatus};
+use risen_shared::RiotId;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -72,9 +74,13 @@ pub async fn run_bot(cfg: Config, google: GoogleClient) -> Result<()> {
             commands: vec![
                 admin::newseason(),
                 admin::addteam(),
+                admin::addteammulti(),
                 admin::generatematches(),
                 admin::generatecodes(),
                 admin::seedplayoffs(),
+                admin::checkgrowth(),
+                admin::setrankcap(),
+                admin::vet(),
                 captain::replacemember(),
                 captain::subin(),
                 captain::reportmatch(),
@@ -176,23 +182,107 @@ fn split_message(text: &str, max: usize) -> Vec<String> {
     chunks
 }
 
-/// One line per player: ✅/❌, slot, account, reason.
+/// A finished vetting run.
+pub struct Vetting {
+    pub resp: VetResponse,
+    /// Set when no rank cap applied, saying why.
+    pub cap_note: Option<String>,
+}
+
+impl Vetting {
+    pub fn status(&self) -> VetStatus {
+        self.resp.status
+    }
+
+    /// The cap note (if any), then one line per player with its notes.
+    pub fn lines(&self) -> String {
+        let mut out = Vec::new();
+        if let Some(note) = &self.cap_note {
+            out.push(format!("⚠️ {note}"));
+        }
+        out.push(verdict_lines(&self.resp));
+        out.join("\n")
+    }
+}
+
+/// Vets players for `season`'s tournament with the configured rules. Posts a progress
+/// note first, since op.gg checks take a while. `recheck`: growth-clause re-check.
+pub async fn vet_players(
+    ctx: Context<'_>,
+    season: &Season,
+    players: Vec<(String, Vec<RiotId>)>,
+    recheck: bool,
+) -> Result<Vetting> {
+    let (rules, cap_note) = vet_rules(ctx.data(), season, recheck).await?;
+    let accounts: usize = players.iter().map(|(_, a)| a.len()).sum();
+    reply(
+        ctx,
+        format!(
+            "⏳ Checking {} player{} ({accounts} account{}) on op.gg. This can take a few minutes.",
+            players.len(),
+            if players.len() == 1 { "" } else { "s" },
+            if accounts == 1 { "" } else { "s" }
+        ),
+    )
+    .await?;
+    let resp = ctx.data().vetter.vet(players, rules).await?;
+    Ok(Vetting { resp, cap_note })
+}
+
+/// The rules for `season`: its rank cap from the sheet's hidden Bot Settings tab, the rest
+/// from config. Also returns a note when no rank cap applies. A cap the bot can't read is an
+/// error, so a typo never silently means "no cap".
+pub async fn vet_rules(data: &Data, season: &Season, recheck: bool) -> Result<(VetRules, Option<String>)> {
+    let v = &data.cfg.vetting;
+    let resolved = match settings::read_rank_cap(&data.google, &season.spreadsheet_id).await? {
+        StoredCap::Set(cap) => cap.resolve(v.gm_cutoff_lp),
+        StoredCap::Missing => Err(format!(
+            "no rank cap: this sheet has no rank cap entry (hidden `{}` tab). An admin can set one with /setrankcap.",
+            settings::SETTINGS_TAB
+        )),
+        StoredCap::Invalid(text) => bail!(
+            "the rank cap on this season's hidden `{}` tab is `{text}`, which isn't a rank. Write a rank such as \
+             `Emerald 1` or `Master 399 LP`, `GM cutoff` or `none` there, or use /setrankcap.",
+            settings::SETTINGS_TAB
+        ),
+    };
+    let (rank_cap, cap_note) = match resolved {
+        Ok(cap) => (Some(cap), None),
+        Err(why) => (None, Some(why)),
+    };
+    let year = v.split_year;
+    let rules = VetRules {
+        rank_cap,
+        peak_season: year - 1,
+        game_windows: vec![[year - 2, year - 1], [year - 1, year]],
+        min_total_games: v.min_total_games,
+        min_season_games: v.min_season_games,
+        recheck,
+    };
+    Ok((rules, cap_note))
+}
+
+fn status_icon(s: VetStatus) -> &'static str {
+    match s {
+        VetStatus::Approved => "✅",
+        VetStatus::Denied => "❌",
+        VetStatus::ManualReview => "🔍",
+    }
+}
+
+/// One line per player: ✅/❌/🔍, slot, account, reason, then any notes.
 pub fn verdict_lines(resp: &VetResponse) -> String {
-    resp.players
-        .iter()
-        .map(|p| {
-            let account = p.accounts.first().map(|a| a.to_string()).unwrap_or_default();
-            let alts = if p.accounts.len() > 1 { format!(" (+{} alts)", p.accounts.len() - 1) } else { String::new() };
-            let gc = if p.growth_clause { " [growth clause]" } else { "" };
-            format!(
-                "{} **{}** `{account}`{alts}{gc}: {}",
-                if p.approved { "✅" } else { "❌" },
-                p.slot,
-                p.reason
-            )
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+    let mut lines = Vec::new();
+    for p in &resp.players {
+        let account = p.accounts.first().map(|a| a.to_string()).unwrap_or_default();
+        let alts = if p.accounts.len() > 1 { format!(" (+{} alts)", p.accounts.len() - 1) } else { String::new() };
+        let gc = if p.growth_clause { " [growth clause]" } else { "" };
+        lines.push(format!("{} **{}** `{account}`{alts}{gc}: {}", status_icon(p.status), p.slot, p.reason));
+        for note in &p.notes {
+            lines.push(format!("   • {note}"));
+        }
+    }
+    lines.join("\n")
 }
 
 /// The team a captain command acts on.
@@ -225,10 +315,9 @@ pub async fn resolve_team(ctx: Context<'_>, tournament: Option<&str>, team_tag: 
     let files = season::active_season_files(&data.google, &data.cfg).await?;
     let files: Vec<_> = match tournament {
         Some(t) => {
-            let key = season::tournament_key(t);
             files
                 .into_iter()
-                .filter(|f| f.app_properties.get(season::PROP_TOURNAMENT) == Some(&key))
+                .filter(|f| season::matches_tournament(f, t))
                 .collect()
         }
         None => files,

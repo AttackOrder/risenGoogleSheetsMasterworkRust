@@ -3,18 +3,13 @@ tags: [operations]
 ---
 # Extending the Project
 
-Three pieces are deliberately left as stubs.
+Two pieces are deliberately left as stubs (below). The [[Autovetter]] is real.
 
-## 1. A real autovetter
-`serverBackend/src/autovetter.rs` ([[Autovetter]]).
-1. Write a type that implements `Autovetter::vet_player`: look up the accounts (Riot API rank
-   history, op.gg, ban lists…), then return `approved`, a `reason`, and optionally `peak_rank`
-   and `growth_clause`.
-2. Construct it instead of `StubAutovetter` in `serverBackend/src/main.rs`.
-3. API keys it needs go in environment variables, like `VET_API_KEY`.
-
-The bot needs no changes: it already shows reasons, colours growth-clause players and fills the
-[[GC Tracker Tab]].
+## 1. Changing the autovetter
+`serverBackend/src/autovetter.rs`. The rules live in the pure function `judge`; add a rule there
+with a test. Another data source (e.g. a different site) implements `AccountSource` and is
+swapped in for `OpggScraper` in `serverBackend/src/main.rs`. If op.gg changes its page text,
+fix the parsers in `opgg_page.rs` and update their test fixtures.
 
 ## 2. Real tournament codes
 `discordBot/src/riot_codes.rs` ([[Riot Tournament Codes]]): implement `CodeProvider` with Riot's

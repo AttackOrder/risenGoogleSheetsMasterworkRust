@@ -50,7 +50,7 @@ Open this `docs` folder as a vault in Obsidian and start here.
 - [[Riot Tournament Codes]]
 
 ## Commands
-- Admin: [[newseason command]], [[addteam command]], [[generatematches command]],
+- Admin: [[newseason command]], [[addteam command]], [[vet command]], [[generatematches command]],
   [[generatecodes command]], [[seedplayoffs command]]
 - Captain: [[replacemember command]], [[subin command]], [[reportmatch command]]
 

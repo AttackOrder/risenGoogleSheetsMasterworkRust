@@ -12,19 +12,27 @@ a weekly schedule, a playoff bracket, tournament codes and a growth-clause track
 | `docs/` | | Obsidian vault documenting every part of the project |
 
 The bot sends every player to the backend's autovetter before touching a roster. The
-autovetter is a **stub that approves everyone** for now (`serverBackend/src/autovetter.rs`).
+autovetter checks **op.gg** (solo queue rank caps and game counts) in a Chrome browser run by
+the `selenium` Docker service; see [docs/Integrations/Autovetter.md](docs/Integrations/Autovetter.md).
+Each season's rank cap is stored in its sheet (hidden Bot Settings tab); defaults per tournament
+and the game minimums are under `[vetting]` in `config.toml`.
 Tournament codes are **placeholders** until the Riot API is connected (`discordBot/src/riot_codes.rs`).
 Everything still to do is listed in **[docs/TODO.md](docs/TODO.md)**.
 
 ## Commands
 
 Admin commands need the role set in `config.toml`. Any command that acts on a season takes an
-optional `tournament` option, which is only needed when several tournaments are running.
+optional `tournament` option (the tournament name, e.g. `Unstoppable`, or the full season title),
+which is only needed when several tournaments are running.
 
 | Command | Who | What it does |
 |---|---|---|
-| `/newseason season year tournament_name` | Admin | Copies the template into the Shared Drive folder as e.g. "Fall 2026 Unstoppable", tries to share it view-only by link (warns if the Shared Drive forbids it), makes a screenshots folder |
-| `/addteam team_name short_tag manager top jungle mid bottom support [sub1–sub5] [group]` | Admin | Parses every player (Riot IDs, op.gg or multi-op.gg links, any op.gg language), vets them, adds the team only if all are approved. Denials are shown privately with the reason for each player |
+| `/newseason season year tournament_name [rank_cap]` | Admin | Copies the template into the Shared Drive folder as e.g. "Fall 2026 Unstoppable", tries to share it view-only by link (warns if the Shared Drive forbids it), makes a screenshots folder, and writes the rank cap (default from `[vetting.rank_caps]`) to a hidden Bot Settings tab that vetting reads |
+| `/setrankcap cap` | Admin | Changes the season's rank cap (`Emerald 1`, `Master 399 LP`, `GM cutoff`, `none`) |
+| `/checkgrowth [team]` | Admin | Re-checks rostered players' ranks; anyone now above the cap is marked growth clause |
+| `/addteam team_name short_tag manager top jungle mid bottom support [sub1–sub5] [group]` | Admin | Parses every player (Riot IDs, op.gg or multi-op.gg links, any op.gg language) and adds the team; its players are purple until vetted |
+| `/addteammulti team_name short_tag manager roster [group]` | Admin | Same as `/addteam` from one multi op.gg link: its accounts fill Top, Jungle, Mid, Bottom, Support, then Sub 1–5, in order |
+| `/vet tournament [team]` | Admin | Vets every purple name on the roster list: passing names get the normal colour, failing ones turn red (reason in the cell note), names op.gg couldn't check stay purple |
 | `/replacemember player_role new_player [team]` | Captain | Vets the new player, then replaces that starter. A player already on the team's bench moves up |
 | `/subin sub_slot new_player [team]` | Captain | Vets the new player, then fills or overwrites that sub slot and says who was replaced |
 | `/reportmatch screenshot winning_team_tag losing_team_tag winning_team_record losing_team_record` | Either captain or admin | Uploads the screenshot to the season's folder, writes the score, updates W/L and standings, pairs the next Swiss round, seeds playoffs when the regular season ends, and advances bracket winners |
@@ -90,6 +98,6 @@ cargo clippy --workspace --all-targets
 ```
 
 Swapping in the real pieces later:
-- **Autovetter**: implement the `Autovetter` trait in `serverBackend/src/autovetter.rs` and use it in `serverBackend/src/main.rs`.
+- **Autovetter**: runs on op.gg by default; `VETTER=stub` on the backend approves everyone (testing without a browser).
 - **Riot tournament codes**: implement `CodeProvider` in `discordBot/src/riot_codes.rs` (the steps are in its doc comment) and use it in `discordBot/src/commands/mod.rs`.
 - **Riot result callback**: `POST /riot/callback` on the backend currently only logs the body.

@@ -105,15 +105,23 @@ pub fn tournament_key(name: &str) -> String {
     name.trim().to_lowercase()
 }
 
+/// Whether a season sheet is the one a user meant by `input` in a `tournament` option: the
+/// tournament name ("Unstoppable") or the sheet's full title ("Fall 2026 Unstoppable"),
+/// ignoring case and spacing.
+pub fn matches_tournament(file: &DriveFile, input: &str) -> bool {
+    let squash = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+    let wanted = squash(input);
+    file.app_properties.get(PROP_TOURNAMENT).is_some_and(|t| squash(t) == wanted) || squash(&file.name) == wanted
+}
+
 /// Picks the active season for `tournament`, or the only active one if not given.
 pub async fn resolve(client: &GoogleClient, cfg: &Config, tournament: Option<&str>) -> Result<Season> {
     let files = active_season_files(client, cfg).await?;
     let file = match tournament {
         Some(t) => {
-            let key = tournament_key(t);
             files
                 .iter()
-                .find(|f| f.app_properties.get(PROP_TOURNAMENT) == Some(&key))
+                .find(|f| matches_tournament(f, t))
                 .with_context(|| format!("no active season for tournament `{t}`. {}", list_active(&files)))?
         }
         None => match files.as_slice() {
@@ -129,7 +137,13 @@ pub fn list_active(files: &[DriveFile]) -> String {
     if files.is_empty() {
         return "No seasons are active.".into();
     }
-    let names: Vec<&str> = files.iter().map(|f| f.name.as_str()).collect();
+    let names: Vec<String> = files
+        .iter()
+        .map(|f| match f.app_properties.get(PROP_TOURNAMENT) {
+            Some(t) => format!("{} (tournament: `{t}`)", f.name),
+            None => f.name.clone(),
+        })
+        .collect();
     format!("Active: {}", names.join(", "))
 }
 
@@ -140,4 +154,26 @@ pub fn season_properties(tournament: &str, active: bool) -> HashMap<String, Stri
         (PROP_ACTIVE.to_string(), active.to_string()),
         (PROP_TOURNAMENT.to_string(), tournament_key(tournament)),
     ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tournament_option_accepts_name_or_title() {
+        let file = DriveFile {
+            id: "x".into(),
+            name: "Winter 2027 UnstoppableBUTCOOLER".into(),
+            web_view_link: None,
+            app_properties: season_properties("UnstoppableBUTCOOLER", true),
+        };
+        assert!(matches_tournament(&file, "UnstoppableBUTCOOLER"));
+        assert!(matches_tournament(&file, " unstoppablebutcooler "));
+        assert!(matches_tournament(&file, "Winter 2027 UnstoppableBUTCOOLER"));
+        assert!(matches_tournament(&file, "winter  2027 unstoppablebutcooler"));
+        assert!(!matches_tournament(&file, "Unstoppable"));
+        assert!(!matches_tournament(&file, "Winter 2027"));
+        assert!(list_active(&[file]).contains("(tournament: `unstoppablebutcooler`)"));
+    }
 }

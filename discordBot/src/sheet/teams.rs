@@ -5,6 +5,8 @@
 //! block per group starting with a `Division A` row; a black separator row; then the
 //! footer with the legend ("Rostered Player", "Growth Clause", "New Player") and the
 //! "Playoffs begin" date.
+//!
+//! Player cells coloured **purple** are waiting for `/vet`; **red** ones failed vetting.
 
 use crate::google::sheets::{grid_range, string_cell, Color, Grid};
 use crate::google::GoogleClient;
@@ -74,6 +76,19 @@ impl Slot {
 pub struct PlayerCell {
     pub text: String,
     pub accounts: Vec<RiotId>,
+    pub bg: Option<Color>,
+}
+
+impl PlayerCell {
+    /// Waiting for `/vet`.
+    pub fn is_pending(&self) -> bool {
+        !self.text.is_empty() && self.bg.is_some_and(Color::is_purple)
+    }
+
+    /// Failed vetting.
+    pub fn is_failed(&self) -> bool {
+        !self.text.is_empty() && self.bg.is_some_and(Color::is_red)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -118,6 +133,10 @@ pub struct Legend {
     pub rostered: Color,
     pub growth: Color,
     pub new_player: Color,
+    /// Purple: added, not vetted yet.
+    pub pending: Color,
+    /// Red: failed vetting.
+    pub failed: Color,
 }
 
 #[derive(Debug, Clone)]
@@ -214,7 +233,7 @@ impl TeamsTab {
                         .and_then(|l| opgg::parse_player_input(l, region).ok())
                         .or_else(|| RiotId::parse(&text).map(|id| vec![id]))
                         .unwrap_or_default();
-                    PlayerCell { text, accounts }
+                    PlayerCell { text, accounts, bg: cell.bg }
                 })
                 .collect();
             teams.push(TeamRow {
@@ -237,6 +256,8 @@ impl TeamsTab {
             rostered: legend_color("Rostered Player", Color::rgb(0xc9, 0xda, 0xf8)),
             growth: legend_color("Growth Clause", Color::rgb(0xb6, 0xd7, 0xa8)),
             new_player: legend_color("New Player", Color::rgb(0xff, 0xe5, 0x99)),
+            pending: legend_color("Pending Vetting", Color::rgb(0xb4, 0xa7, 0xd6)),
+            failed: legend_color("Failed Vetting", Color::rgb(0xe0, 0x66, 0x66)),
         };
         let playoffs_begin = grid.find("Playoffs begin").map(|(r, c)| (r + 1, c));
 
@@ -345,6 +366,26 @@ impl TeamsTab {
         }})
     }
 
+    /// Request that only recolours one player cell.
+    pub fn player_color_request(&self, row: usize, slot: Slot, color: Color) -> Value {
+        let col = self.cols.players[slot.index()];
+        json!({ "repeatCell": {
+            "range": grid_range(self.sheet_id, row, row + 1, col, col + 1),
+            "cell": { "userEnteredFormat": { "backgroundColor": color.to_json() } },
+            "fields": "userEnteredFormat.backgroundColor"
+        }})
+    }
+
+    /// Request that recolours one player cell and sets its note (empty clears it).
+    pub fn player_vetted_request(&self, row: usize, slot: Slot, color: Color, note: &str) -> Value {
+        let col = self.cols.players[slot.index()];
+        json!({ "repeatCell": {
+            "range": grid_range(self.sheet_id, row, row + 1, col, col + 1),
+            "cell": { "note": note, "userEnteredFormat": { "backgroundColor": color.to_json() } },
+            "fields": "note,userEnteredFormat.backgroundColor"
+        }})
+    }
+
     /// Request that rewrites the team's "op gg" multi-search link from its starters.
     pub fn opgg_request(&self, row: usize, starters: &[RiotId], region: &str) -> Option<Value> {
         let col = self.cols.opgg?;
@@ -381,11 +422,12 @@ impl TeamsTab {
             requests.push(text_cell(c, json!({ "stringValue": team.manager_id.to_string() })));
         }
         for i in 0..PLAYER_SLOTS {
-            let (accounts, growth) = team.players.get(i).cloned().unwrap_or_default();
-            let color = if growth { self.legend.growth } else { self.legend.rostered };
+            let accounts = team.players.get(i).cloned().unwrap_or_default();
+            // Players start purple until /vet; empty slots get the normal colour.
+            let color = if accounts.is_empty() { self.legend.rostered } else { self.legend.pending };
             requests.push(self.player_cell_request(row, Slot::from_index(i), &accounts, color, region));
         }
-        let starters: Vec<RiotId> = team.players.iter().take(5).filter_map(|(a, _)| a.first().cloned()).collect();
+        let starters: Vec<RiotId> = team.players.iter().take(5).filter_map(|a| a.first().cloned()).collect();
         requests.extend(self.opgg_request(row, &starters, region));
         requests
     }
@@ -452,13 +494,13 @@ impl TeamsTab {
     }
 }
 
-/// A team to add: `players` holds (accounts, growth clause) for Top…Sub 5.
+/// A team to add: `players` holds each slot's accounts for Top…Sub 5.
 pub struct NewTeam {
     pub name: String,
     pub tag: String,
     pub manager: String,
     pub manager_id: u64,
-    pub players: Vec<(Vec<RiotId>, bool)>,
+    pub players: Vec<Vec<RiotId>>,
 }
 
 fn capitalize(s: &str) -> String {
@@ -550,9 +592,27 @@ mod tests {
         assert_eq!(t.players[0].accounts.len(), 2);
         assert_eq!(t.players[1].accounts[0].to_string(), "guo#1303");
         assert_eq!(tab.legend.rostered, Color::rgb(1, 2, 3));
+        assert!(tab.legend.pending.is_purple() && tab.legend.failed.is_red());
         assert_eq!(tab.playoffs_begin, Some((8, 5)));
         let alt = RiotId::parse("sck#ALT").unwrap();
         assert_eq!(tab.who_has(&alt).map(|(t, s)| (t.tag.as_str(), s)), Some(("GGS", Slot::Top)));
+    }
+
+    #[test]
+    fn vetting_colours() {
+        let purple = [(0xb4, 0xa7, 0xd6), (0x99, 0x00, 0xff), (0xd9, 0xd2, 0xe9), (0x8e, 0x7c, 0xc3)];
+        for (r, g, b) in purple {
+            assert!(Color::rgb(r, g, b).is_purple(), "{r:x}{g:x}{b:x}");
+        }
+        let red = [(0xe0, 0x66, 0x66), (0xff, 0x00, 0x00), (0xea, 0x99, 0x99), (0xcc, 0x00, 0x00)];
+        for (r, g, b) in red {
+            assert!(Color::rgb(r, g, b).is_red(), "{r:x}{g:x}{b:x}");
+        }
+        // The legend colours (Rostered, Growth Clause, New Player), white and black are neither.
+        for (r, g, b) in [(0xc9, 0xda, 0xf8), (0xb6, 0xd7, 0xa8), (0xff, 0xe5, 0x99), (0xff, 0xff, 0xff), (0, 0, 0)] {
+            let c = Color::rgb(r, g, b);
+            assert!(!c.is_purple() && !c.is_red(), "{r:x}{g:x}{b:x}");
+        }
     }
 
     #[test]

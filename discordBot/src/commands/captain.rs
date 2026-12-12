@@ -1,6 +1,7 @@
 //! Captain commands: /replacemember, /subin, /reportmatch.
 
-use super::{is_admin, log, reply, resolve_team, verdict_lines, Context, Error};
+use super::{is_admin, log, reply, resolve_team, vet_players, Context, Error};
+use risen_shared::vetting::VetStatus;
 use crate::league::{self, date_label, Progress};
 use crate::schedule::playoffs::PlayoffResult;
 use crate::season;
@@ -41,9 +42,12 @@ pub async fn replacemember(
     #[description = "New player: Riot ID or op.gg / multi op.gg link"] new_player: String,
     #[description = "Tournament (if you captain teams in more than one)"] tournament: Option<String>,
     #[description = "Admins only: team tag to act for"] team: Option<String>,
+    #[rename = "override"]
+    #[description = "Admins only. True: skip vetting (after checking a held or denied player)"]
+    override_vetting: Option<bool>,
 ) -> Result<(), Error> {
     ctx.defer_ephemeral().await?;
-    replace_slot(ctx, player_role.into(), &new_player, tournament.as_deref(), team.as_deref()).await
+    replace_slot(ctx, player_role.into(), &new_player, tournament.as_deref(), team.as_deref(), override_vetting == Some(true)).await
 }
 
 /// Put a player in one of your team's sub slots. The new player is vetted first.
@@ -57,9 +61,12 @@ pub async fn subin(
     #[description = "New player: Riot ID or op.gg / multi op.gg link"] new_player: String,
     #[description = "Tournament (if you captain teams in more than one)"] tournament: Option<String>,
     #[description = "Admins only: team tag to act for"] team: Option<String>,
+    #[rename = "override"]
+    #[description = "Admins only. True: skip vetting (after checking a held or denied player)"]
+    override_vetting: Option<bool>,
 ) -> Result<(), Error> {
     ctx.defer_ephemeral().await?;
-    replace_slot(ctx, Slot::Sub(sub_slot), &new_player, tournament.as_deref(), team.as_deref()).await
+    replace_slot(ctx, Slot::Sub(sub_slot), &new_player, tournament.as_deref(), team.as_deref(), override_vetting == Some(true)).await
 }
 
 async fn replace_slot(
@@ -68,8 +75,12 @@ async fn replace_slot(
     input: &str,
     tournament: Option<&str>,
     team_tag: Option<&str>,
+    overridden: bool,
 ) -> Result<(), Error> {
     let data = ctx.data();
+    if overridden && !is_admin(ctx).await {
+        bail!("only admins can use `override`");
+    }
     let region = data.cfg.league.region.clone();
     let accounts = opgg::parse_player_input(input, &region)?;
     let tc = resolve_team(ctx, tournament, team_tag).await?;
@@ -96,17 +107,38 @@ async fn replace_slot(
         }
     }
 
-    let verdict = data.vetter.vet(vec![(slot.label(), accounts.clone())]).await?;
-    let v = verdict.players.first().context("the autovetter returned no verdict")?;
-    if !verdict.approved {
-        return reply(ctx, format!("❌ Not approved; the roster was not changed.\n{}", verdict_lines(&verdict))).await;
-    }
+    let (growth_clause, peak_rank, vet_text) = if overridden {
+        (false, None, "⚠️ Vetting skipped: changed with `override`.".to_string())
+    } else {
+        let vetting = vet_players(ctx, season, vec![(slot.label(), accounts.clone())], false).await?;
+        match vetting.status() {
+            VetStatus::Approved => {}
+            VetStatus::Denied => {
+                return reply(ctx, format!("❌ Not approved; the roster was not changed.\n{}", vetting.lines())).await;
+            }
+            VetStatus::ManualReview => {
+                let text = format!(
+                    "🔍 **{}** {}: `{}` is held for manual review; the roster was not changed. An admin will \
+                     check op.gg and can make the change with `team: {}` and `override: True`.\n{}",
+                    team.tag,
+                    slot.label(),
+                    accounts[0],
+                    team.tag,
+                    vetting.lines()
+                );
+                log(ctx, format!("{text}\nRequested by {} ({}).", ctx.author().name, season.title)).await;
+                return reply(ctx, text).await;
+            }
+        }
+        let v = vetting.resp.players.first().context("the autovetter returned no verdict")?;
+        (v.growth_clause, v.peak_rank.clone(), vetting.lines())
+    };
 
     let _guard = data.lock(&season.spreadsheet_id).await;
     let teams = TeamsTab::load(&data.google, &season.spreadsheet_id, &region).await?;
     let team = teams.find_tag(&team.tag).context("the team is no longer on the sheet")?.clone();
     let previous = team.players[slot.index()].text.clone();
-    let color = if v.growth_clause { teams.legend.growth } else { teams.legend.new_player };
+    let color = if growth_clause { teams.legend.growth } else { teams.legend.new_player };
     let mut requests = vec![teams.player_cell_request(team.row, slot, &accounts, color, &region)];
     if let Some(bench) = vacate {
         requests.push(teams.player_cell_request(team.row, bench, &[], teams.legend.rostered, &region));
@@ -118,12 +150,12 @@ async fn replace_slot(
         requests.extend(teams.opgg_request(team.row, &starters, &region));
     }
     data.google.batch_update(&season.spreadsheet_id, requests).await?;
-    if v.growth_clause {
+    if growth_clause {
         sheet::append_gc_row(
             &data.google,
             &season.spreadsheet_id,
             &accounts[0].to_string(),
-            v.peak_rank.as_deref().unwrap_or(""),
+            peak_rank.as_deref().unwrap_or(""),
             &team.name,
             &team.tag,
             &data.today().format("%-m/%-d/%Y").to_string(),
@@ -140,8 +172,9 @@ async fn replace_slot(
     if let Some(bench) = vacate {
         change.push_str(&format!(" (moved up from {}, which is now empty)", bench.label()));
     }
-    log(ctx, format!("🔁 {change} ({}, by {})\n{}", season.title, ctx.author().name, verdict_lines(&verdict))).await;
-    reply(ctx, format!("✅ {change}\n{}", verdict_lines(&verdict))).await
+    let by = if overridden { format!("by {}, with override", ctx.author().name) } else { format!("by {}", ctx.author().name) };
+    log(ctx, format!("🔁 {change} ({}, {by})\n{vet_text}", season.title)).await;
+    reply(ctx, format!("✅ {change}\n{vet_text}")).await
 }
 
 /// Report a match result with a screenshot. Either team's captain (or an admin) can report.

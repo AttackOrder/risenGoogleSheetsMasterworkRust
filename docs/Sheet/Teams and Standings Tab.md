@@ -25,9 +25,13 @@ Footer  | Discord: …  | Playoffs begin | Rostered Player | Growth Clause | New
 - If the player has alts, the cell **links to a multi-op.gg search** of all their accounts.
   When reading, the bot gets the full account list back from that link.
 - Background colour comes from the footer legend:
-  - **Rostered Player**: original roster ([[addteam command]])
+  - **purple**: added by [[addteam command]], not vetted yet ([[vet command]] checks these)
+  - **red**: failed vetting; the cell note says why
+  - **Rostered Player**: vetted original roster
   - **New Player**: added later by [[replacemember command]] or [[subin command]]
   - **Growth Clause**: the [[Autovetter]] flagged the player (takes precedence)
+  - Purple and red come from optional "Pending Vetting" / "Failed Vetting" legend cells, else
+    light purple 2 and light red 1
 
 ## Other columns
 - **op gg**: a multi-search link of the five starters' main accounts, rewritten whenever a

@@ -23,11 +23,21 @@ so both sides parse player input and speak the autovetter protocol the same way.
 ## Vetting types
 ```rust
 PlayerToVet  { slot: String, accounts: Vec<RiotId>, input: Option<String> }
-VetRequest   { players: Vec<PlayerToVet> }
-PlayerVerdict{ slot, accounts, approved: bool, reason: String,
-               peak_rank: Option<String>, growth_clause: bool, flags: Vec<String> }
-VetResponse  { approved: bool, players: Vec<PlayerVerdict> }
+VetRules     { rank_cap: Option<RankCap>, peak_season: u16, game_windows: Vec<[u16; 2]>,
+               min_total_games: u32, min_season_games: u32, recheck: bool }
+VetRequest   { players: Vec<PlayerToVet>, rules: Option<VetRules> }
+VetStatus    = approved | denied | manual_review
+PlayerVerdict{ slot, accounts, status: VetStatus, reason: String, peak_rank: Option<String>,
+               growth_clause: bool, notes: Vec<String> }
+VetResponse  { status: VetStatus, players: Vec<PlayerVerdict> }
 ```
+`VetRules::for_split(2027)` gives the league's default rules without a cap.
+
+## Ranks
+`src/rank.rs`: `Tier` (Iron…Challenger), `Rank` (tier, division 1–4 or 0 for apex tiers, LP;
+ordered so higher ranks compare greater) and `RankCap` (`"Emerald 1"` allows all of Emerald 1;
+`"Master 399 LP"` allows Master up to 399 LP). Parsing accepts op.gg's text (`"Emerald 4 83 LP"`,
+`"Grandmaster 926"`, `"Challenger 3,879 LP"`) and short names (`plat`, `gm`).
 `accounts[0]` is the player's main account (shown on the sheet); the rest are alts. Send either
 `accounts` or raw `input`; the backend parses `input` itself.
 

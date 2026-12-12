@@ -8,8 +8,10 @@ Folder: `serverBackend/`. An [axum](https://docs.rs/axum) HTTP server that hosts
 
 | File | Contents |
 |---|---|
-| `src/lib.rs` | exposes `autovetter` and `http` (a library, so tests can drive the router) |
-| `src/autovetter.rs` | the `Autovetter` trait and `StubAutovetter` |
+| `src/lib.rs` | exposes the modules (a library, so tests can drive the router) |
+| `src/autovetter.rs` | the `Autovetter` trait, `RankVetter` with the rules (`judge`), and `StubAutovetter` |
+| `src/opgg_page.rs` | reads op.gg's profile and champions pages from their text |
+| `src/opgg_scraper.rs` | `OpggScraper`: Chrome over WebDriver, ad blocking, 24 h cache |
 | `src/http.rs` | routes and `AppState` |
 | `src/main.rs` | reads environment variables, starts the server |
 
@@ -41,8 +43,13 @@ Example body:
 | `VET_API_KEY` | (required) | shared secret |
 | `ALLOW_NO_AUTH` | unset | `true` lets it start without a key (local testing only) |
 | `REGION` | `na` | op.gg region accepted in raw `input` |
+| `VETTER` | `opgg` | `stub` approves everyone without a browser |
+| `WEBDRIVER_URL` | `http://localhost:4444` | Selenium/Chrome for op.gg (`http://selenium:4444` in Docker) |
+| `VET_CACHE_HOURS` | `24` | how long an account's op.gg data is reused |
+| `VET_PLAYER_PAUSE_SECS` | `3` | pause between players that needed the browser |
+| `VET_SPLIT_YEAR` | `2027` | rules for requests that don't send their own |
 | `RUST_LOG` | `info` | log filter |
 
 ## Tests
 `src/http.rs` has router tests: missing key → 401, raw French op.gg input vetted, wrong region
-→ 400. See [[Testing]].
+→ 400. `autovetter.rs` tests each vetting rule; `opgg_page.rs` tests the page readers on saved op.gg text. See [[Testing]].
