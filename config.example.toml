@@ -54,7 +54,7 @@ disabled_holidays = []
 
 [vetting]
 # Eligibility rules the bot sends to the autovetter (solo queue only: peak ranks from
-# League of Graphs, game counts from op.gg).
+# League of Graphs, this season's peak and game counts from op.gg).
 # The split players are vetted for. Peak rank counts from 2025 and 2026 (split_year-2 and
 # split_year-1); games count in 2025+2026.
 split_year = 2027

@@ -19,7 +19,7 @@ use poise::serenity_prelude as serenity;
 use risen_shared::{opgg, RiotId};
 use std::collections::HashMap;
 
-/// Start a new season: copies the template sheet into the organization's Shared Drive folder.
+/// Start a new season: copies the template sheet into the seasons folder.
 #[poise::command(slash_command, guild_only, ephemeral)]
 pub async fn newseason(
     ctx: Context<'_>,
@@ -110,7 +110,7 @@ pub async fn newseason(
     if let Err(e) = data.google.drive_share_anyone_reader(&file.id).await {
         tracing::warn!("could not share {title} publicly: {e:#}");
         notes.push(format!(
-            "⚠️ Could not make the sheet viewable by anyone with the link ({e}). The Shared Drive may not allow \
+            "⚠️ Could not make the sheet viewable by anyone with the link ({e}). The Drive may not allow \
              link sharing; share it by hand."
         ));
     }

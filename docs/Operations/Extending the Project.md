@@ -3,7 +3,7 @@ tags: [operations]
 ---
 # Extending the Project
 
-Two pieces are deliberately left as stubs (below). The [[Autovetter]] is real.
+Two pieces are deliberately left as stubs (2 and 3 below). The [[Autovetter]] is real.
 
 ## 1. Changing the autovetter
 `serverBackend/src/autovetter.rs`. The rules live in the pure function `judge`; add a rule there

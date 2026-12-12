@@ -39,7 +39,8 @@ Footer  | Discord: …  | Playoffs begin | Rostered Player | Growth Clause | New
 - **Manager**: the manager's Discord username. **Manager ID** (hidden): their Discord user ID,
   which is how captains are recognised ([[Bot Framework and Permissions]]). Both are written by
   [[addteam command]] and changed with [[changecaptain command]].
-- **W / L**: series wins and losses, recomputed from the schedule after each report.
+- **W / L**: series wins and losses, recomputed from the schedule after each report and by
+  [[standings command]]. Anything typed here by hand is overwritten.
 
 ## Operations
 | Function | What it does |

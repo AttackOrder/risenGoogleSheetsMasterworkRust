@@ -249,7 +249,7 @@ impl Vetting {
 }
 
 /// Vets players for `season`'s tournament with the configured rules. Posts a progress
-/// note first, since op.gg checks take a while. `recheck`: growth-clause re-check.
+/// note first, since the checks take a while. `recheck`: growth-clause re-check.
 pub async fn vet_players(
     ctx: Context<'_>,
     season: &Season,

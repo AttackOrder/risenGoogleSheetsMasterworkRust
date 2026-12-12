@@ -49,7 +49,7 @@ async fn main() -> anyhow::Result<()> {
         "uc" | "opgg" => {
             let pause = Duration::from_secs(num("VET_PLAYER_PAUSE_SECS", 5)?);
             tracing::info!(
-                "vetting with League of Graphs (peaks) + op.gg (games) via SeleniumBase UC (scrape pause {}s)",
+                "vetting with League of Graphs (peaks) + op.gg (this season's peak, games) via SeleniumBase UC (scrape pause {}s)",
                 pause.as_secs()
             );
             let scraper = UcScraper::with_pause(

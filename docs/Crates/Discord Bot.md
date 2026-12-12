@@ -13,7 +13,7 @@ risen-bot                                  run the bot
 risen-bot setup-template <spreadsheet_id>  make the blank template (once)
 risen-bot google-login [port]              sign a Google account in once (auth = "oauth")
 ```
-Both read `config.toml` (path in `RISEN_CONFIG`) — see [[Configuration]].
+All three read `config.toml` (path in `RISEN_CONFIG`); see [[Configuration]].
 `setup-template` is described in [[Setup Template Command]], `google-login` in
 [[Google API Client]].
 
@@ -27,7 +27,7 @@ Both read `config.toml` (path in `RISEN_CONFIG`) — see [[Configuration]].
 | `schedule` | pure logic with no I/O: dates, pairings, standings, brackets | [[Calendar and Holidays]], [[Pairings]], [[Standings and Tiebreakers]], [[Playoffs and Seeding]] |
 | `league` | season operations that combine the above | [[Season Progression]], [[Roster Lock]] |
 | `commands` | framework, shared state, helpers, the commands | [[Bot Framework and Permissions]], [[Commands Overview]] |
-| `vetter_client` | `POST /vet` to the backend | [[Autovetter]] |
+| `vetter_client` | `POST /vet` to the backend, one request at a time | [[Autovetter]] |
 | `riot_codes` | tournament code provider (placeholder) | [[Riot Tournament Codes]] |
 | `setup` | the `setup-template` subcommand | [[Setup Template Command]] |
 

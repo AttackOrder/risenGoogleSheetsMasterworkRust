@@ -19,10 +19,9 @@ When [[newseason command]] copies the template, it sets Drive **`appProperties`*
 `risenActive=false`, so there is one active season per tournament, but several tournaments can
 be active at once.
 
-`resolve(tournament)` picks the season a command works on:
-- with a tournament name or a sheet's full title: that season (the newest, if a failed
-  `/newseason` left two of the same tournament active);
-- without: the only active season, or an error listing them if there are several.
+`resolve(tournament)` picks the season a command works on from a tournament name or a sheet's full
+title (the newest, if a failed `/newseason` left two of the same tournament active). If nothing
+matches, the error lists the active seasons.
 
 `appProperties` are only visible to the Google Cloud app that set them (the bot), so people
 editing the Drive don't see or disturb them.

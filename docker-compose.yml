@@ -7,11 +7,12 @@ services:
     environment:
       VET_API_KEY: ${VET_API_KEY:?set VET_API_KEY in .env}
       REGION: na
-      # `uc` checks League of Graphs (2025/2026 peak) + op.gg (2025/2026 games) with SeleniumBase UC;
+      # `uc` checks League of Graphs (2025/2026 peak) + op.gg (this season's peak, 2025/2026 games)
+      # with SeleniumBase UC;
       # `stub` approves everyone.
       VETTER: uc
       VET_CACHE_HOURS: "24"
-      VET_PLAYER_PAUSE_SECS: "3"
+      VET_PLAYER_PAUSE_SECS: "5"
     # Publish the port only if something outside Docker needs /vet (or, later, Riot's callback).
     ports:
       - "8080:8080"

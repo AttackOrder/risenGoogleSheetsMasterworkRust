@@ -11,14 +11,10 @@ These need doing before the bot runs a live league.
 
 - [x] **Do the live setup**: Google sign-in (OAuth + My Drive), Discord app, `config.toml` and
   `.env` ([[Setup Guide]]).
-- [x] **Build and run the Docker image** (bot, backend and the `selenium` Chromium service)
+- [x] **Build and run the Docker image** (bot and backend)
   ([[Docker and Deployment]]).
 - [x] **Run `setup-template`** and check the template looks right ([[Setup Template Command]]).
-- [x] **Rebuild and restart the Docker image** with the latest code. The last build failed because
-  Docker Desktop's disk went read-only (restart Docker Desktop first), so the running bot doesn't
-  have the `week` option on `/reportmatch`, the Tiebreakers tab, `start_year` on
-  `/generatematches` or the bug fixes yet. Then `docker compose build` and `docker compose up -d`
-  ([[Docker and Deployment]]).
+- [x] **Rebuild and restart the Docker image** with the latest code ([[Docker and Deployment]]).
 - [ ] **Move to the Mac mini** if that's where it will run: copy the repository with
   `config.toml`, `.env` and `secrets/` (they aren't in git), then follow "Running on a Mac mini"
   in the [[Setup Guide]].
@@ -27,11 +23,9 @@ These need doing before the bot runs a live league.
 - [ ] **Finish the throwaway test season end to end.** Done so far: `/newseason`, `/addteam`
   (including adding rows to a full division), `/generatematches`. Still untested on a real sheet:
   `/reportmatch` (including a correction, a playoff round by name and a tiebreaker), standings
-  order, playoff seeding, bracket advancement and the roster lock. Also try `/generatematches`
+  order, `/standings`, playoff seeding, bracket advancement and the roster lock. Also try `/generatematches`
   with and without `start_year`. The checklist is in [[Testing]].
-- [x] **Run `/vet` from Discord on a real roster.** The op.gg vetter has been tested directly
-  against the backend, not yet through the bot ([[vet command]], [[Autovetter]]). If op.gg shows
-  bot checks, names stay purple for manual review.
+- [x] **Run `/vet` from Discord on a real roster** ([[vet command]], [[Autovetter]]).
 - [ ] **Set `gm_cutoff_lp`** in `config.toml` before a Mythical season; until then vetting for
   a `GM cutoff` season is refused ([[Configuration]]).
 - [ ] **Add this season's major-event blackouts** (Worlds, MSI…) to `config.toml`
@@ -40,7 +34,7 @@ These need doing before the bot runs a live league.
 ## 2. Stubs to replace
 Each piece already has its slot in the code; only the inside is missing.
 
-- [x] **Real autovetter**: op.gg rank caps and game counts, `/vet` for purple names, manual review,
+- [x] **Real autovetter**: rank caps (League of Graphs and op.gg), op.gg game counts, `/vet` for purple names, manual review,
   overrides, per-season rank caps (`/setrankcap`), `/checkgrowth` ([[Autovetter]]).
 - [ ] **Riot tournament codes**: register a provider and tournament per season, then generate real
   codes. Today `DummyCodeProvider` returns `PLACEHOLDER-…` codes. The organizer already has a

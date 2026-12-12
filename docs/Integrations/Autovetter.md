@@ -6,8 +6,8 @@ tags: [integration]
 Decides whether each player is eligible. Lives in the [[Server Backend]]
 (`serverBackend/src/autovetter.rs`); the [[Discord Bot]] calls it through `vetter_client.rs`.
 Solo queue only: ranks come from **League of Graphs**, this season's peak also from **op.gg**, and
-game counts from **op.gg**. The Rust code doesn't scrape; it runs a Python script (`serverBackend/scraper/scrape_account.py`) that drives
-the browser.
+game counts from **op.gg**. The Rust code doesn't scrape; it runs a Python script
+(`serverBackend/scraper/scrape_account.py`) that drives the browser.
 
 ## The rules
 The bot sends the rules with every request: the season's rank cap from its sheet, the rest from
@@ -71,9 +71,14 @@ A cell whose player changed while the check ran is left alone (the log says so).
 ## Speed
 - One browser at a time; each account opens a fresh browser session (about 45 seconds per
   account).
-- 3 seconds' pause between players that needed the browser (`VET_PLAYER_PAUSE_SECS`), also across requests.
+- At least 5 seconds' pause between two scrapes (`VET_PLAYER_PAUSE_SECS`), also across requests.
+- The bot sends vetting requests **one at a time, in order**, whichever command they come from
+  (`VetterClient` in `vetter_client.rs`).
 - Results are cached per account for 24 hours (`VET_CACHE_HOURS`), so a retry is quick.
-- The bot posts "⏳ Checking N players…" before it starts, and waits up to 14 minutes.
+- `/replacemember` and `/subin` reply "⏳ Checking N players…" first, with how many requests are
+  ahead in the queue.
+- A request waits up to 14 minutes. It's retried once, after 3 seconds, if it times out or the
+  backend is busy or unreachable.
 
 The script uses SeleniumBase's UC mode, which hides that the browser is automated and tries to get
 past bot checks. A player who can't be checked goes to manual review rather than being denied.
@@ -83,9 +88,9 @@ past bot checks. A player who can't be checked goes to manual review rather than
 |---|---|---|
 | `VETTER` | `uc` | `uc` (or its old name `opgg`) checks players; `stub` approves everyone without a browser (testing) |
 | `PYTHON_BIN`, `SCRAPER_SCRIPT` | (found automatically) | the Python to use and the path to `scrape_account.py` |
-| `REGION` | `na` | op.gg region |
-| `VET_CACHE_HOURS` | `24` | |
-| `VET_PLAYER_PAUSE_SECS` | `3` | |
+| `REGION` | `na` | region for League of Graphs and op.gg |
+| `VET_CACHE_HOURS` | `24` | how long an account's data is reused |
+| `VET_PLAYER_PAUSE_SECS` | `5` | shortest pause between two scrapes |
 | `VET_SPLIT_YEAR` | `2027` | rules for requests that don't send their own |
 
 ## What a verdict carries

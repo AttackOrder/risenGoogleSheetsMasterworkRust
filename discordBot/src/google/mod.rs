@@ -49,8 +49,7 @@ impl GoogleClient {
         self.auth.is_service_account()
     }
 
-    /// Sends a request built by `build`, retrying rate limits and server errors.
-    /// Sends a request, retrying when it is safe to. A request that was never sent (connection
+    /// Sends a request built by `build`, retrying when it is safe to. A request that was never sent (connection
     /// failed) or was refused for rate limiting (429) is always retried. A timeout or server
     /// error may come after Google already did the work, so those are retried only when
     /// `idempotent`: repeating it changes nothing (reads, writes to fixed cells).

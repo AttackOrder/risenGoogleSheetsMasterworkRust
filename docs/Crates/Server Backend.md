@@ -10,7 +10,7 @@ Folder: `serverBackend/`. An [axum](https://docs.rs/axum) HTTP server that hosts
 |---|---|
 | `src/lib.rs` | exposes the modules (a library, so tests can drive the router) |
 | `src/autovetter.rs` | the `Autovetter` trait, `RankVetter` with the rules (`judge`), and `StubAutovetter` |
-| `src/uc_scraper.rs` | `UcScraper`: runs `scraper/scrape_account.py` once per account and reads its JSON; 150 s limit, 24 h cache |
+| `src/uc_scraper.rs` | `UcScraper`: runs `scraper/scrape_account.py` once per account and reads its JSON; one at a time with a pause between; 150 s limit, 24 h cache |
 | `scraper/scrape_account.py` | the Python script that does the scraping; packages in `requirements.txt`, parser tests in `test_scrape_account.py` |
 | `src/http.rs` | routes and `AppState` |
 | `src/main.rs` | reads environment variables, starts the server |
@@ -42,12 +42,12 @@ Example body:
 | `BACKEND_BIND` | `0.0.0.0:8080` | listen address |
 | `VET_API_KEY` | (required) | shared secret |
 | `ALLOW_NO_AUTH` | unset | `true` lets it start without a key (local testing only) |
-| `REGION` | `na` | op.gg region accepted in raw `input` |
+| `REGION` | `na` | region for League of Graphs and op.gg, and the one accepted in raw `input` |
 | `VETTER` | `uc` | `uc` (or its old name `opgg`) checks players; `stub` approves everyone without a browser |
 | `PYTHON_BIN` | (found automatically) | Python to run the script with |
 | `SCRAPER_SCRIPT` | (found automatically) | path to `scrape_account.py` |
 | `VET_CACHE_HOURS` | `24` | how long an account's data is reused |
-| `VET_PLAYER_PAUSE_SECS` | `3` | pause between players that needed the browser |
+| `VET_PLAYER_PAUSE_SECS` | `5` | shortest pause between two browser scrapes, across all requests |
 | `VET_SPLIT_YEAR` | `2027` | rules for requests that don't send their own |
 | `RUST_LOG` | `info` | log filter |
 

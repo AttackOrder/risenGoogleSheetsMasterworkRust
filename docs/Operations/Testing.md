@@ -8,7 +8,7 @@ cargo test --workspace
 cargo clippy --workspace --all-targets
 ```
 
-Unit tests cover everything that doesn't need Discord or Google (78 tests):
+Unit tests cover everything that doesn't need Discord or Google (90 tests):
 
 | Area | File | What's checked |
 |---|---|---|
@@ -24,7 +24,8 @@ Unit tests cover everything that doesn't need Discord or Google (78 tests):
 | Retries | `google/sheets.rs` | which `batchUpdate` requests are safe to send twice |
 | `/reportmatch` | `schedule/stage.rs`, `commands/captain.rs` | the `week` option (numbers, playoff rounds incl. `round of 12`, tiebreakers); possible series scores |
 | Tiebreakers, rank caps | `sheet/tiebreakers.rs`, `sheet/settings.rs` | the tab's layout and what's cleared; reading and writing caps |
-| [[Autovetter]] | `serverBackend/src/autovetter.rs`, `uc_scraper.rs` | each rule, growth-clause re-checks; reading the Python script's output. The script's page parsers: `python -m unittest` in `serverBackend/scraper` |
+| [[Autovetter]] | `serverBackend/src/autovetter.rs`, `uc_scraper.rs` | each rule, growth-clause re-checks, op.gg's peak; one scrape at a time; reading the Python script's output. The script's page parsers: `python -m unittest` in `serverBackend/scraper` |
+| `/vet` | `sheet/teams.rs`, `vetter_client.rs` | which names are picked, with and without `failed`; requests sent one at a time, and retried |
 | `/standings` | `league.rs` | records, order and changes from hand-typed scores; scores that can't count are listed |
 | **Seasons running at once** | `multi_season_tests.rs` | see below |
 
@@ -42,7 +43,8 @@ through the same code `/generatematches`, `/reportmatch` and seeding use:
   round found by its name as typed in `/reportmatch`, byes for the top seeds, each match being
   both teams' next match (what the [[Roster Lock]] reads), and the strongest team as champion.
 - **Picking a season** from the `tournament` option (name, title, none, unknown, two active of
-  one tournament) and **finding a captain's team** across seasons of different sizes.
+  one tournament) and **who may change a team's roster** (its captain,
+  who may have several teams, or an admin).
 - **Write locks** are per sheet: another season's sheet can be edited while one is locked.
 
 ## Not covered by tests
@@ -50,8 +52,8 @@ Anything that talks to Discord or Google: slash command handling, Drive copies a
 sheet edits themselves (inserting rows/columns, copying formatting, drawing the bracket). Check
 these on a **test season** before a real one:
 1. `/newseason … tournament_name:Test rank_cap:none`
-2. add 6–8 teams with fake Riot IDs, then `/vet` them (every command takes `tournament:Test`) (run the backend with `VETTER=stub` so
-   they're approved); `/replacemember` and `/subin` also take `override: True`
+2. add 6–8 teams with fake Riot IDs, then `/vet` them (run the backend with `VETTER=stub` so they're
+   approved; every command takes `tournament:Test`); `/replacemember` and `/subin` also take `override: True`
 3. `/generatematches`, `/generatecodes`
-4. report every match, including a correction by an admin
+4. report every match, including a correction by an admin; type one score by hand and run `/standings`
 5. check standings order, bracket seeding and advancement, roster lock behaviour
