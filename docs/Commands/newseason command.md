@@ -6,7 +6,7 @@ tags: [command, admin]
 **Who:** admin. **Code:** `newseason` in `discordBot/src/commands/admin.rs`.
 
 ```text
-/newseason season:Fall year:2026 tournament_name:Unstoppable
+/newseason season:Fall year:2026 tournament_name:Unstoppable rank_cap:Emerald 1
 ```
 
 | Option | Required | Meaning |
@@ -14,7 +14,7 @@ tags: [command, admin]
 | `season` | yes | e.g. Fall, Winter |
 | `year` | yes | 2000–2100 |
 | `tournament_name` | yes | e.g. Unstoppable, Mythical |
-| `rank_cap` | no | cap for vetting: `Emerald 1`, `Master 399 LP`, `GM cutoff` or `none`; default from `[vetting.rank_caps]` for this tournament name, else empty (vetting refuses until `/setrankcap`) |
+| `rank_cap` | yes | highest rank allowed when vetting: `Emerald 1`, `Master 399 LP`, `GM cutoff` or `none`. Anything else is refused before a sheet is made. The usual caps are listed in [[Autovetter]] |
 
 ## What it does
 1. Builds the title from `title_pattern` ([[Configuration]]): "Fall 2026 Unstoppable".
@@ -27,8 +27,8 @@ tags: [command, admin]
    empty [[Tiebreakers Tab]] (emptying one copied from the template).
 6. Marks the new sheet active.
 7. Only then marks any active season of the **same tournament** inactive (other tournaments are
-   left alone). If that fails, the reply warns: both stay active, so commands need the
-   `tournament` option, and with it they use the new (newest) season. Moving the old sheet out of
+   left alone). If that fails, the reply warns: both stay active, and the tournament
+   name means the new (newest) season; the old one is still reachable by its full title. Moving the old sheet out of
    the seasons folder retires it.
 8. Makes the sheet viewable by anyone with the link. If the Drive forbids that (some Shared Drives do), it warns
    you to share by hand; the season is still created.

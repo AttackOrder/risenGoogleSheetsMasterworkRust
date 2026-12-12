@@ -48,8 +48,7 @@ through the same code `/generatematches`, `/reportmatch` and seeding use:
 Anything that talks to Discord or Google: slash command handling, Drive copies and uploads, and the
 sheet edits themselves (inserting rows/columns, copying formatting, drawing the bracket). Check
 these on a **test season** before a real one:
-1. `/newseason … tournament_name:Test rank_cap:none` (a tournament with no config default needs
-   a cap before vetting works)
+1. `/newseason … tournament_name:Test rank_cap:none`
 2. add 6–8 teams with fake Riot IDs, then `/vet` them (every command takes `tournament:Test`) (run the backend with `VETTER=stub` so
    they're approved); `/replacemember` and `/subin` also take `override: True`
 3. `/generatematches`, `/generatecodes`

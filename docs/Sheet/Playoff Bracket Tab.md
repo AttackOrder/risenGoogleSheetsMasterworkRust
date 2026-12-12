@@ -23,13 +23,27 @@ Row 5+                   match cells drawn as a bracket tree
 ## Drawing the bracket (`write_layout`)
 Called by [[generatematches command]] for any bracket size:
 1. Adds rows if the bracket is taller than the frame, adds/removes round columns.
-2. Clears and recolours the round area, then paints each real match cell blue.
+2. Clears and recolours the round area (including text colours and boxes drawn inside it, but not
+   the black frame), then paints each real match cell blue.
 3. Writes round names (e.g. `Quarterfinals (BO5)`, `Round of 12 (BO5)`), dates, and the note.
 4. Writes every match cell.
 
-Match positions form a tree: first-round match *j* sits at row `start + 2j`; a later match sits
-halfway between the two matches that feed it (`cell_for(round, index)`). First-round matches
-against a bye are not drawn; the seeded team appears directly in the next round.
+The matches form a sideways **V** that narrows to the final, centred in the frame
+(`bracket_shape` in `schedule/playoffs.rs`, `BracketTab::cells`):
+```text
+#4 vs #5
+            #1 vs TBD
+                         TBD vs TBD
+            #2 vs TBD
+#3 vs #6
+```
+- Up to 6 teams: straight sides, one empty row between steps.
+- 7 or more: a tree, each match halfway between the two that feed it.
+- First-round matches against a bye are not drawn; the seeded team appears directly in the next
+  round, and the one match that feeds it goes on the outer side.
+
+A bracket keeps the positions it was drawn with (they're saved with the season), so an existing
+season only changes when [[generatematches command]] is run again.
 
 ## Cell text
 | State | Example |

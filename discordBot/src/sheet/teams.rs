@@ -411,7 +411,6 @@ impl TeamsTab {
         }}))
     }
 
-    /// Requests that write a whole new team row.
     /// Requests that make `name` (Discord username) and `id` (Discord user ID) the team's
     /// manager, who is also its captain. Needs the hidden "Manager ID" column.
     pub fn manager_requests(&self, row: usize, name: &str, id: u64) -> Result<Vec<Value>> {
@@ -429,6 +428,7 @@ impl TeamsTab {
         Ok(vec![text_cell(self.cols.manager, name), text_cell(id_col, &id.to_string())])
     }
 
+    /// Requests that write a whole new team row.
     pub fn new_team_requests(&self, row: usize, team: &NewTeam, region: &str) -> Vec<Value> {
         let text_cell = |col: usize, value: Value| {
             json!({ "updateCells": {
@@ -437,7 +437,14 @@ impl TeamsTab {
                 "fields": "userEnteredValue"
             }})
         };
+        let last_col = self.cols.players.iter().copied().chain(self.cols.opgg).chain(self.cols.manager_id).max().unwrap_or(0);
         let mut requests = vec![
+            // The row may still be crossed out from the team that had it before.
+            json!({ "repeatCell": {
+                "range": grid_range(self.sheet_id, row, row + 1, 0, last_col + 1),
+                "cell": {},
+                "fields": "userEnteredFormat.textFormat.strikethrough"
+            }}),
             text_cell(self.cols.name, json!({ "stringValue": team.name })),
             text_cell(self.cols.tag, json!({ "stringValue": team.tag })),
             text_cell(self.cols.wins, json!({ "numberValue": 0 })),
@@ -664,6 +671,16 @@ mod tests {
         assert_eq!(tab.playoffs_begin, Some((8, 5)));
         let alt = RiotId::parse("sck#ALT").unwrap();
         assert_eq!(tab.who_has(&alt).map(|(t, s)| (t.tag.as_str(), s)), Some(("GGS", Slot::Top)));
+    }
+
+    #[test]
+    fn a_new_team_is_not_crossed_out() {
+        let tab = TeamsTab::parse(&grid(), "na").unwrap();
+        let team = NewTeam { name: "New".into(), tag: "NEW".into(), manager: "cap".into(), manager_id: 1, players: vec![] };
+        let reqs = tab.new_team_requests(4, &team, "na");
+        let clear = &reqs[0]["repeatCell"];
+        assert_eq!(clear["fields"], "userEnteredFormat.textFormat.strikethrough");
+        assert_eq!(clear["range"], grid_range(7, 4, 5, 0, 17), "the whole row, hidden Manager ID included");
     }
 
     #[test]

@@ -29,8 +29,7 @@ pub async fn newseason(
     #[max = 2100]
     year: i32,
     #[description = "Tournament name, e.g. Unstoppable"] tournament_name: String,
-    #[description = "Rank cap for vetting: Emerald 1, Master 399 LP, GM cutoff or none (default from config)"]
-    rank_cap: Option<String>,
+    #[description = "Rank cap for vetting: Emerald 1, Master 399 LP, GM cutoff or none"] rank_cap: String,
 ) -> Result<(), Error> {
     ctx.defer_ephemeral().await?;
     require_admin(ctx).await?;
@@ -41,21 +40,7 @@ pub async fn newseason(
     }
     let (season_name, tournament) = (season.trim().to_string(), tournament_name.trim().to_string());
     // The cap is stored in the sheet; vetting reads it from there, whatever the sheet is called.
-    // No cap at all (rather than `none`) makes vetting refuse until an admin sets one.
-    let (cap, cap_source) = match rank_cap.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        Some(text) => (Some(parse_cap(text)?), "set with `rank_cap`".to_string()),
-        None => match cfg.vetting.default_cap_for(&tournament) {
-            Some(cap) => (Some(cap), format!("the config default for {tournament}")),
-            None => (
-                None,
-                format!(
-                    "⚠️ {tournament} has no default in `[vetting.rank_caps]`. Vetting is refused until you set a cap \
-                     with /setrankcap (`none` for no cap)"
-                ),
-            ),
-        },
-    };
-    let cap_text = cap.map(|c| c.to_string()).unwrap_or_else(|| "not set".into());
+    let cap = parse_cap(rank_cap.trim())?;
     let title = cfg.season_title(&season_name, year, &tournament);
 
     let active = season::active_season_files(&data.google, cfg).await?;
@@ -121,7 +106,7 @@ pub async fn newseason(
         }
     }
 
-    let mut notes = vec![format!("Rank cap: **{cap_text}** ({cap_source}).")];
+    let mut notes = vec![format!("Rank cap: **{cap}**.")];
     if let Err(e) = data.google.drive_share_anyone_reader(&file.id).await {
         tracing::warn!("could not share {title} publicly: {e:#}");
         notes.push(format!(
@@ -142,7 +127,7 @@ pub async fn newseason(
     }
     log(
         ctx,
-        format!("📄 New season **{title}** created by {} (rank cap {cap_text}): {}", ctx.author().name, new_season.url),
+        format!("📄 New season **{title}** created by {} (rank cap {cap}): {}", ctx.author().name, new_season.url),
     )
     .await;
     reply(ctx, format!("Created **{title}**: {}\n{}", new_season.url, notes.join("\n"))).await
@@ -456,9 +441,8 @@ pub async fn generatematches(
 
     // Playoff bracket slots.
     let bracket_tab = BracketTab::load(&data.google, &id).await?;
-    let playoff = build_bracket(qualifiers, data.cfg.league.playoff_best_of, &playoff_dates, |r, j| {
-        bracket_tab.cell_for(r, j)
-    });
+    let cells = bracket_tab.cells(qualifiers);
+    let playoff = build_bracket(qualifiers, data.cfg.league.playoff_best_of, &playoff_dates, |r, j| cells[r][j]);
 
     // Every check has passed: tidy the Teams tab (drop empty rows) and write the schedule.
     let tidy = teams.delete_empty_rows_requests();
@@ -804,7 +788,7 @@ pub async fn setrankcap(
     let season = season::resolve(&data.google, &data.cfg, &tournament).await?;
     let previous = {
         let _guard = data.lock(&season.spreadsheet_id).await;
-        sheet_settings::write_rank_cap(&data.google, &season.spreadsheet_id, Some(cap)).await?
+        sheet_settings::write_rank_cap(&data.google, &season.spreadsheet_id, cap).await?
     };
     let previous = match previous {
         StoredCap::Set(p) => p.to_string(),

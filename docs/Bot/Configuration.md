@@ -67,15 +67,11 @@ Rules sent to the [[Autovetter]]. Defaults shown.
 | `min_total_games` (200) | solo queue games needed in two seasons combined |
 | `min_season_games` (150) | solo queue games needed in one of them |
 | `gm_cutoff_lp` (unset) | Master LP of the Grandmaster cutoff; sheets whose cap is `GM cutoff` allow up to one LP below it |
-| `[vetting.rank_caps]` | **default** cap per tournament name, written into new sheets by `/newseason`, e.g. `Unstoppable = "Emerald 1"`, `Divine = "Master 399 LP"`, `Mythical = "GM cutoff"` |
 
-Vetting reads each season's cap from its sheet (hidden Bot Settings tab), not from here; see
-[[Autovetter]]. Writing `[vetting.rank_caps]` replaces the default list (Rampage, Unstoppable,
-Dominate, Divine, Mythical), so list every tournament. A tournament not listed gets no cap, and
-vetting refuses until an admin sets one with `/setrankcap` (`none` is allowed there).
+Rank caps aren't in the config: [[newseason command]] asks for one and stores it in the season's
+sheet (hidden Bot Settings tab), where vetting reads it; see [[Autovetter]].
 
 ## Validation at startup
 The bot refuses to start if: the time zone is unknown, `match_time` isn't `HH:MM`, a best-of is
-even, `disabled_holidays` names a holiday that doesn't exist (the error lists the valid names),
-a rank cap isn't a rank (`"Emerald 1"`, `"Master 399 LP"`), `"GM cutoff"` or `"none"`, or
+even, `disabled_holidays` names a holiday that doesn't exist (the error lists the valid names), or
 `split_year` isn't between 2001 and 2100.

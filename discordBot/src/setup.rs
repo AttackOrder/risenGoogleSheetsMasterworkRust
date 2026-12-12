@@ -71,7 +71,7 @@ async fn clear_teams(google: &GoogleClient, id: &str, region: &str) -> Result<()
             requests.push(json!({ "repeatCell": {
                 "range": grid_range(tab.sheet_id, r1, r2 + 1, 0, last_col + 1),
                 "cell": {},
-                "fields": "userEnteredValue,userEnteredFormat.textFormat.link,textFormatRuns"
+                "fields": "userEnteredValue,userEnteredFormat.textFormat.link,userEnteredFormat.textFormat.strikethrough,textFormatRuns"
             }}));
             requests.push(json!({ "repeatCell": {
                 "range": grid_range(tab.sheet_id, r1, r2 + 1, tab.cols.players[0], tab.cols.players[9] + 1),

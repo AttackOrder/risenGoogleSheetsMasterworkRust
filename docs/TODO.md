@@ -88,8 +88,8 @@ Behaviour that works but has edges worth knowing.
   inserting rows) fails the command instead of retrying, since Google may already have done it.
   Before running it again, check for a duplicate screenshot or an extra row
   ([[Google API Client]]).
-- [ ] **If `/newseason` can't retire the old season**, both stay active: commands then need the
-  `tournament` option (they use the newer season). Move the old sheet out of the seasons folder
+- [ ] **If `/newseason` can't retire the old season**, both stay active: the tournament
+  name then means the newer season. Move the old sheet out of the seasons folder
   to retire it ([[newseason command]]).
 - [ ] **op.gg's past-season rank may be the final rank, not the peak.** Once op.gg moves to the
   next season, the previous season's peak comes from its past-seasons table, which may show the

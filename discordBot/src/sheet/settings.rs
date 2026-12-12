@@ -16,7 +16,7 @@ use std::fmt;
 
 pub const SETTINGS_TAB: &str = "Bot Settings";
 const RANK_CAP_LABEL: &str = "Rank cap";
-const RANK_CAP_NOTE: &str = "Highest solo queue rank (2026 peak or current) allowed when vetting players for \
+const RANK_CAP_NOTE: &str = "Highest solo queue rank (peak of the last two seasons, or current) allowed when vetting players for \
      this season. Write a rank such as Emerald 1 or Master 399 LP, GM cutoff (uses gm_cutoff_lp from \
      the bot's config), or none. Change it here or with /setrankcap.";
 
@@ -104,8 +104,7 @@ pub async fn read_rank_cap(client: &GoogleClient, spreadsheet_id: &str) -> Resul
 
 /// Writes the rank cap, creating the hidden tab if the sheet doesn't have it.
 /// Returns the previous value.
-/// `None` empties the value, so vetting refuses until a cap is set.
-pub async fn write_rank_cap(client: &GoogleClient, spreadsheet_id: &str, cap: Option<CapSetting>) -> Result<StoredCap> {
+pub async fn write_rank_cap(client: &GoogleClient, spreadsheet_id: &str, cap: CapSetting) -> Result<StoredCap> {
     let titles = client.tab_titles(spreadsheet_id).await?;
     let (previous, row) = if titles.iter().any(|t| t == SETTINGS_TAB) {
         let rows = client.values_get(spreadsheet_id, &a1_range(SETTINGS_TAB, 0, 0, 49, 1)).await?;
@@ -135,7 +134,7 @@ pub async fn write_rank_cap(client: &GoogleClient, spreadsheet_id: &str, cap: Op
                 (a1_range(SETTINGS_TAB, 0, 0, 0, 2), vec![vec![json!("Setting"), json!("Value"), json!("Notes")]]),
                 (
                     a1_range(SETTINGS_TAB, row, 0, row, 2),
-                    vec![vec![json!(RANK_CAP_LABEL), json!(cap.map(|c| c.to_string()).unwrap_or_default()), json!(RANK_CAP_NOTE)]],
+                    vec![vec![json!(RANK_CAP_LABEL), json!(cap.to_string()), json!(RANK_CAP_NOTE)]],
                 ),
             ],
             false,

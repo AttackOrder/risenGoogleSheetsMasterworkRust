@@ -27,15 +27,14 @@ The bot sends the rules with every request: the season's rank cap from its sheet
 ### Rank caps
 Each season sheet stores its own cap in a hidden **Bot Settings** tab (`Rank cap` row), and
 vetting reads it from there; the sheet's name and tournament name don't matter.
-- `/newseason` writes the cap: its `rank_cap` option, or else the tournament's default from
-  `[vetting.rank_caps]` in `config.toml`, or else leaves it empty (the reply says so).
+- `/newseason` writes the cap from its required `rank_cap` option.
 - `/setrankcap tournament:<name> cap:<cap>` changes it later (logged). Admins can also unhide the tab and edit it.
 - Values: a rank (`Emerald 1`, `Master 399 LP`), `GM cutoff` (uses `gm_cutoff_lp` from config) or `none`.
 - Vetting **refuses** when the cap is empty or missing (e.g. a sheet made before this existed),
   unreadable, or `GM cutoff` while `gm_cutoff_lp` isn't set. The error says to run `/setrankcap`.
   Players are never approved on rank just because nobody set a cap.
 
-Defaults in `config.toml`:
+The league's usual caps, for filling in `rank_cap` (the bot doesn't apply them by itself):
 
 | Tournament | Cap (highest allowed) |
 |---|---|

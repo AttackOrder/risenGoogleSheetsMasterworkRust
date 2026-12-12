@@ -14,8 +14,8 @@ a weekly schedule, a playoff bracket, tournament codes and a growth-clause track
 `/vet` sends the purple (not yet vetted) names `/addteam` writes to the backend's autovetter,
 and `/replacemember` and `/subin` vet the new player before changing a roster. The autovetter checks solo queue
 ranks (League of Graphs) and game counts (op.gg) with a Python script the backend runs; see [docs/Integrations/Autovetter.md](docs/Integrations/Autovetter.md).
-Each season's rank cap is stored in its sheet (hidden Bot Settings tab); defaults per tournament
-and the game minimums are under `[vetting]` in `config.toml`.
+Each season's rank cap is stored in its sheet (hidden Bot Settings tab), set when
+you run `/newseason`; the game minimums are under `[vetting]` in `config.toml`.
 Tournament codes are **placeholders** until the Riot API is connected (`discordBot/src/riot_codes.rs`).
 Everything still to do is listed in **[docs/TODO.md](docs/TODO.md)**.
 
@@ -27,7 +27,7 @@ title). Non-admins wait 5 seconds between commands.
 
 | Command | Who | What it does |
 |---|---|---|
-| `/newseason season year tournament_name [rank_cap]` | Admin | Copies the template into the seasons folder as e.g. "Fall 2026 Unstoppable", tries to share it view-only by link (warns if the Drive forbids it), makes a screenshots folder, and writes the rank cap (default from `[vetting.rank_caps]`; with neither, vetting is refused until `/setrankcap`) to a hidden Bot Settings tab that vetting reads |
+| `/newseason season year tournament_name rank_cap` | Admin | Copies the template into the seasons folder as e.g. "Fall 2026 Unstoppable", tries to share it view-only by link (warns if the Drive forbids it), makes a screenshots folder, and writes the rank cap (`Emerald 1`, `Master 399 LP`, `GM cutoff`, `none`) to a hidden Bot Settings tab that vetting reads |
 | `/setrankcap tournament cap` | Admin | Changes the season's rank cap (`Emerald 1`, `Master 399 LP`, `GM cutoff`, `none`) |
 | `/checkgrowth tournament [team]` | Admin | Re-checks rostered players' ranks; anyone now above the cap is marked growth clause |
 | `/addteam tournament team_name short_tag manager top jungle mid bottom support [sub1–sub5] [group]` | Admin | Parses every player (Riot IDs, op.gg or multi-op.gg links, any op.gg language) and adds the team; its players are purple until vetted |

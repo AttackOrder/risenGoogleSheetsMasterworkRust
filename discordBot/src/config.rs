@@ -1,7 +1,6 @@
 //! Bot configuration: `config.toml` (path in `RISEN_CONFIG`, default `config.toml`)
 //! plus secrets from environment variables (`DISCORD_TOKEN`, `VET_API_KEY`).
 
-use crate::sheet::settings::CapSetting;
 use anyhow::{Context, Result};
 use chrono::{NaiveDate, NaiveTime};
 use serde::Deserialize;
@@ -30,10 +29,6 @@ pub struct VettingConfig {
     pub min_total_games: u32,
     /// Solo queue games needed in one of those seasons.
     pub min_season_games: u32,
-    /// Default rank cap per tournament name (case-insensitive), e.g. `Unstoppable = "Emerald 1"`,
-    /// written to a new season's hidden Bot Settings tab by `/newseason`. Vetting reads the
-    /// sheet, so this only matters when a season is created.
-    pub rank_caps: std::collections::BTreeMap<String, String>,
     /// Master LP of the current Grandmaster cutoff, for caps set to `"GM cutoff"`: players
     /// must be below it.
     pub gm_cutoff_lp: Option<u32>,
@@ -45,29 +40,8 @@ impl Default for VettingConfig {
             split_year: 2027,
             min_total_games: 200,
             min_season_games: 150,
-            rank_caps: [
-                ("Rampage", "Platinum 1"),
-                ("Unstoppable", "Emerald 1"),
-                ("Dominate", "Diamond 1"),
-                ("Divine", "Master 399 LP"),
-                ("Mythical", "GM cutoff"),
-            ]
-            .into_iter()
-            .map(|(k, v)| (k.to_string(), v.to_string()))
-            .collect(),
             gm_cutoff_lp: None,
         }
-    }
-}
-
-impl VettingConfig {
-    /// The default rank cap `/newseason` writes to a new sheet for `tournament`, if listed.
-    /// Vetting itself reads the cap from the sheet, not from here.
-    pub fn default_cap_for(&self, tournament: &str) -> Option<CapSetting> {
-        self.rank_caps
-            .iter()
-            .find(|(k, _)| k.trim().eq_ignore_ascii_case(tournament.trim()))
-            .and_then(|(_, v)| CapSetting::parse(v))
     }
 }
 
@@ -201,12 +175,6 @@ impl Config {
         }
         self.timezone()?;
         self.match_time()?;
-        for (name, value) in &self.vetting.rank_caps {
-            anyhow::ensure!(
-                CapSetting::parse(value).is_some(),
-                "rank cap `{value}` for `{name}` must be a rank such as \"Emerald 1\" or \"Master 399 LP\", or \"GM cutoff\""
-            );
-        }
         anyhow::ensure!(
             (2001..=2100).contains(&self.vetting.split_year),
             "vetting.split_year must be a year such as 2027"
@@ -245,17 +213,4 @@ pub fn discord_token() -> Result<String> {
 
 pub fn vet_api_key() -> Option<String> {
     std::env::var("VET_API_KEY").ok().filter(|k| !k.is_empty())
-}
-
-#[cfg(test)]
-mod vetting_tests {
-    use super::*;
-
-    #[test]
-    fn default_rank_caps() {
-        let v = VettingConfig::default();
-        assert_eq!(v.default_cap_for(" unstoppable ").unwrap().to_string(), "Emerald 1");
-        assert_eq!(v.default_cap_for("Mythical"), Some(CapSetting::GmCutoff));
-        assert_eq!(v.default_cap_for("Winter Cup"), None);
-    }
 }

@@ -222,9 +222,10 @@ that stays up:
   to 2 GB).
 
 ## 8. First season
-1. `/newseason season:Fall year:2026 tournament_name:Unstoppable` ([[newseason command]])
-   Tournaments without a default in `[vetting.rank_caps]` need `rank_cap:` (or `/setrankcap tournament:… cap:…`
-   later; `none` for no cap) before anyone can be vetted.
+1. `/newseason season:Fall year:2026 tournament_name:Unstoppable rank_cap:Emerald 1`
+   ([[newseason command]])
+   `rank_cap` is the highest rank allowed when vetting (`none` for no cap); change it later with
+   `/setrankcap`.
 2. `/addteam tournament:Unstoppable …` for each team; `group:B` for a second division
    ([[addteam command]]), then
    `/vet tournament:Unstoppable` to vet the purple names ([[vet command]])

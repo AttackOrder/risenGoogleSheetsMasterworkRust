@@ -65,16 +65,5 @@ min_season_games = 150
 # Players must be below it (cutoff 500 -> Master 499 LP or lower).
 # gm_cutoff_lp = 500
 
-# Default rank cap per tournament name (case-insensitive). /newseason writes it into the new
-# sheet's hidden "Bot Settings" tab, and vetting reads the cap from there, so sheet and
-# tournament names don't matter after that. Override at creation with /newseason rank_cap:,
-# or change it later with /setrankcap (or by unhiding the tab).
-# A player's highest account (highest of 2025 peak, 2026 peak, or current rank) must be at or below it.
-# A tournament not listed here gets "none" (no cap); /newseason says so.
-# Writing this table replaces the whole default list, so keep every tournament you need.
-[vetting.rank_caps]
-Rampage = "Platinum 1"
-Unstoppable = "Emerald 1"
-Dominate = "Diamond 1"
-Divine = "Master 399 LP"
-Mythical = "GM cutoff"
+# The rank cap isn't set here: /newseason asks for it and stores it in the season's sheet
+# (hidden "Bot Settings" tab). Change it later with /setrankcap.

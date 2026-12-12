@@ -30,6 +30,52 @@ pub fn seed_order(size: usize) -> Vec<usize> {
     order
 }
 
+/// Where to draw each match: rows from the top of the bracket, by round and index.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BracketShape {
+    /// First-round byes have a row too, but aren't drawn (see [`PlayoffMeta::is_bye_match`]).
+    pub rows: Vec<Vec<usize>>,
+    /// Rows the whole bracket takes.
+    pub height: usize,
+}
+
+/// Lays a bracket out as a sideways V: outer matches first, narrowing to the final.
+///
+/// With at most two matches drawn per round (up to 6 teams) the sides are straight. Bigger
+/// brackets are a tree, each match halfway between its two feeders. When one feeder is a bye,
+/// the other is drawn on the outer side, so the shape stays symmetric.
+pub fn bracket_shape(qualifiers: usize) -> BracketShape {
+    let size = qualifiers.next_power_of_two().max(2);
+    let rounds = size.trailing_zeros() as usize;
+    let first_round_drawn = qualifiers.saturating_sub(size / 2);
+    if size <= 4 || (size == 8 && first_round_drawn <= 2) {
+        let center = 2 * (rounds - 1);
+        let rows = (0..rounds)
+            .map(|r| {
+                let count = size >> (r + 1);
+                let off = 2 * (rounds - 1 - r);
+                (0..count).map(|j| if 2 * j < count { center - off } else { center + off }).collect()
+            })
+            .collect();
+        return BracketShape { rows, height: 2 * center + 1 };
+    }
+    let order = seed_order(size);
+    let drawn = |j: usize| order[2 * j].max(order[2 * j + 1]) <= qualifiers;
+    let rows = (0..rounds)
+        .map(|r| {
+            (0..size >> (r + 1))
+                .map(|j| {
+                    // The upper match of a pair draws its feeder above it, the lower one below.
+                    let swap = r == 0 && drawn(j) != drawn(j ^ 1) && drawn(j) == ((j / 2 % 2 == 0) == (j % 2 == 1));
+                    let slot = if swap { j ^ 1 } else { j };
+                    (1 << (r + 1)) * slot + (1 << r) - 1
+                })
+                .collect()
+        })
+        .collect();
+    BracketShape { rows, height: size - 1 }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub enum SlotRef {
     Seed(usize),
@@ -309,6 +355,35 @@ mod tests {
     fn seed_order_for_eight() {
         assert_eq!(seed_order(8), vec![1, 8, 4, 5, 2, 7, 3, 6]);
         assert_eq!(seed_order(4), vec![1, 4, 2, 3]);
+    }
+
+    #[test]
+    fn bracket_is_a_v() {
+        // Rows of the matches that are drawn, by round.
+        let drawn = |q: usize| -> Vec<Vec<usize>> {
+            let shape = bracket_shape(q);
+            let meta = build_bracket(q, 5, &[ymd(11, 7); 6], |r, j| (shape.rows[r][j], r));
+            let of = |r| meta.matches.iter().filter(|m| m.round == r && !meta.is_bye_match(m)).map(|m| m.row).collect();
+            (0..meta.rounds.len()).map(of).collect()
+        };
+        assert_eq!(drawn(4), [vec![0, 4], vec![2]]);
+        assert_eq!(drawn(6), [vec![0, 8], vec![2, 6], vec![4]]);
+        assert_eq!(drawn(8), [vec![0, 2, 4, 6], vec![1, 5], vec![3]]);
+        assert_eq!(drawn(12), [vec![0, 6, 8, 14], vec![1, 5, 9, 13], vec![3, 11], vec![7]]);
+
+        for q in 2..=32 {
+            let (shape, rounds) = (bracket_shape(q), drawn(q));
+            for (r, rows) in rounds.iter().enumerate() {
+                assert!(rows.is_sorted_by(|a, b| a < b), "{q} teams, round {r}: {rows:?}");
+                assert!(rows.iter().all(|&row| row < shape.height), "{q} teams, round {r}: {rows:?}");
+                // With a symmetric number of byes the picture is the same upside down.
+                if q.is_multiple_of(2) && (q.is_power_of_two() || q == 6 || q == 12 || q == 24) {
+                    let mut flipped: Vec<_> = rows.iter().map(|row| shape.height - 1 - row).collect();
+                    flipped.reverse();
+                    assert_eq!(rows, &flipped, "{q} teams, round {r}");
+                }
+            }
+        }
     }
 
     #[test]
