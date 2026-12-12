@@ -7,94 +7,36 @@ From nothing to a running bot and a first season. Allow about an hour, most of i
 and Discord consoles.
 
 ## What you need
-- A Google account that can create a Google Cloud project.
-- Somewhere for the bot to save sheets. Pick one:
-  - **A Shared Drive** (Google Workspace): you need **Manager** access, or someone who has it.
-    The bot signs in as a *service account*. Follow steps 1 and 2.
-  - **A regular Google account's My Drive** (works with free Gmail accounts): the bot signs in
-    as that account. Follow [[#OAuth instead of a service account]] in place of steps 1 and 2.
-    A dedicated account for the bot is best.
+- A Google account for the bot. A **dedicated free Gmail account** is best (e.g. a league bot
+  account), because the bot gets full access to its Drive. The bot signs in as this account and
+  keeps the season sheets in its **My Drive** (15 GB free).
 - A Discord server where you can add bots and create a role and a channel.
 - Either **Docker** (Docker Desktop on Windows) or **Rust** (<https://rustup.rs>).
 - This repository on the machine that will run the bot.
 
+A Shared Drive is **not** needed. If your league has Google Workspace and would rather the bot
+sign in as a *service account*, see [[#Optional: Shared Drive with a service account]] at the
+end.
+
 ## Overview
 ```mermaid
 flowchart LR
-    G[1. Google Cloud<br/>service account] --> D[2. Shared Drive<br/>access]
-    O[1-2. OAuth sign-in<br/>for a My Drive] -.-> C
+    G[1. Google Cloud<br/>OAuth client] --> D[2. Drive folder]
     D --> C[3. Discord<br/>application]
     C --> F[4. Config files]
-    F --> T[5. Make template]
-    T --> R[6. Run]
-    R --> S[7. First season]
+    F --> L[5. Sign in<br/>to Google]
+    L --> T[6. Make template]
+    T --> R[7. Run]
+    R --> S[8. First season]
 ```
 
-## 1. Google Cloud service account
-1. Open <https://console.cloud.google.com/> and create a project (e.g. "risen-league-bot").
-2. **APIs & Services → Library**: enable **Google Sheets API** and **Google Drive API**.
-3. **IAM & Admin → Service Accounts → Create service account**. Give it a name; it needs no roles.
-4. Open the new account → **Keys → Add key → Create new key → JSON → Create**. Your browser
-   downloads a file named after your project id, like `risen-league-bot-1a2b3c4d5e6f.json`.
-   **This file is the key**:
-   Google generates it, you don't write it yourself, and it can only be downloaded once.
-5. In the repository folder, create a `secrets` folder and **move the downloaded file into it,
-   renamed to `service-account.json`**:
-   ```powershell
-   mkdir -Force secrets
-   Move-Item -Force "$HOME\Downloads\risen-league-bot-*.json" secrets\service-account.json
-   ```
-   (Change `risen-league-bot-*` to your project id if it differs.)
-   Don't create an empty `service-account.json` and paste into it by hand; an empty or partial
-   file fails with `parsing service account key JSON … EOF while parsing`.
-6. Check the file. It should be about 2 KB and start like this:
-   ```json
-   {
-     "type": "service_account",
-     "project_id": "risen-league-bot",
-     "private_key_id": "…",
-     "private_key": "-----BEGIN PRIVATE KEY-----\n…",
-     "client_email": "risen-bot@risen-league-bot.iam.gserviceaccount.com",
-   ```
-   It is in `.gitignore`; never share or commit it. If you lose it, delete the key on the
-   **Keys** tab and create a new one.
-7. Copy the account's email, e.g. `risen-bot@risen-league-bot.iam.gserviceaccount.com`.
-   You need it in the next step.
+## 1. Google Cloud project and OAuth client
+It's free: Google charges nothing for OAuth clients or for the Drive and Sheets APIs at this
+volume. Do this while signed in to the bot's Google account (or any account; the bot's account
+is chosen at sign-in in step 5).
 
-> [!warning] "Create new key" is blocked
-> If the button is greyed out or fails with `iam.disableServiceAccountKeyCreation`, your Google
-> organization forbids key downloads. An organization admin must allow it for this project under
-> **IAM & Admin → Organization Policies → Disable service account key creation**.
-
-Why a service account: see [[Google API Client]].
-
-## 2. Shared Drive access
-Service accounts have no Drive storage of their own, so the bot can only create sheets inside a
-**Shared Drive** ([[Design Decisions]]).
-
-1. A Manager of the Shared Drive opens it → **Manage members** → adds the service account's email
-   as **Content manager**. (Adding it to just the season folder also works, with the same role.)
-2. **If adding it fails**, the Workspace may block people outside the organization; service
-   accounts count as outside. A Workspace admin can allow it in the Shared Drive's settings
-   ("Allow people outside … to access files") or in the Admin console's Drive sharing settings.
-3. Copy the season folder's id: the last part of its URL,
-   `https://drive.google.com/drive/folders/<this part>`.
-4. `/newseason` tries to make each sheet viewable by anyone with the link. If the Shared Drive
-   forbids link sharing, the bot tells you and you share the sheet by hand.
-
-## OAuth instead of a service account
-Use this **in place of steps 1 and 2** when there is no Shared Drive, for example with a free
-Gmail account. The bot then signs in as a real Google account, owns every file it creates, and
-stores them in that account's My Drive (15 GB free). It's free: Google charges nothing for
-OAuth clients or for the Drive and Sheets APIs at this volume.
-
-> [!tip] Use a dedicated account
-> The bot gets full access to the account's Drive, because it copies a template it didn't
-> create. Make a separate Google account for it (e.g. a league bot Gmail) rather than using
-> your own.
-
-1. In <https://console.cloud.google.com/>, create or pick a project and enable **Google Sheets
-   API** and **Google Drive API** (**APIs & Services → Library**).
+1. Open <https://console.cloud.google.com/>, create a project (e.g. "risen-league-bot"), and
+   enable **Google Sheets API** and **Google Drive API** (**APIs & Services → Library**).
 2. **APIs & Services → OAuth consent screen** (also called **Google Auth Platform**):
    - User type / audience **External**; fill in an app name (e.g. "Risen League Bot") and your
      email for the support and developer contact fields.
@@ -104,36 +46,22 @@ OAuth clients or for the Drive and Sheets APIs at this volume.
      doesn't need Google's review for your own use; you'll see a "Google hasn't verified this
      app" warning at sign-in, which you can pass with **Advanced → Go to … (unsafe)**.
 3. **APIs & Services → Credentials → Create credentials → OAuth client ID → Desktop app** →
-   **Create** → **Download JSON**. Like the service account key, Google generates this file.
-   Move it into the repository's `secrets` folder as `oauth-client.json`:
+   **Create** → **Download JSON**. Google generates this file; don't write it yourself. Move it
+   into the repository's `secrets` folder as `oauth-client.json`:
    ```powershell
    mkdir -Force secrets
    Move-Item -Force "$HOME\Downloads\client_secret_*.json" secrets\oauth-client.json
    ```
-4. In the bot account's Google Drive, create a folder for season sheets (e.g. "Risen Seasons")
-   and copy its id: the last part of its URL, `https://drive.google.com/drive/folders/<this part>`.
-5. In `config.toml` (step 4 below), under `[google]`:
-   ```toml
-   auth = "oauth"
-   shared_folder_id = "<the folder id from 4>"
-   ```
-6. **Sign in once.** Docker must be built first (`docker compose build`):
-   ```powershell
-   docker compose run --rm -p 8085:8085 bot risen-bot google-login
-   ```
-   Without Docker: `cargo run --release -p risen-bot -- google-login`.
+   `secrets/` is in `.gitignore`; never share or commit what's in it.
 
-   It prints a Google link. Open it **on the same computer**, sign in with the bot's account,
-   pass the "unverified app" warning, and allow access. The browser then shows "Signed in" and
-   the command saves `secrets/oauth-token.json`. If port 8085 is taken, use another, e.g.
-   `-p 8090:8090 … google-login 8090`.
+Why OAuth: see [[Google API Client]] and [[Design Decisions]].
 
-The saved sign-in is a secret like the key: it's in `secrets/`, which git ignores. To revoke
-it, remove "Risen League Bot" at <https://myaccount.google.com/permissions>, then run
-`google-login` again.
+## 2. Drive folder
+1. In the bot account's Google Drive, create a folder for season sheets (e.g. "Risen Seasons").
+2. Copy its id: the last part of its URL, `https://drive.google.com/drive/folders/<this part>`.
 
-Then continue with step 3. In step 5 the bot prints `Signed in as Google account …` instead of
-a service account.
+Each season's sheet and its screenshots folder go here. `/newseason` makes each sheet viewable by
+anyone with the link.
 
 ## 3. Discord application
 1. <https://discord.com/developers/applications> → **New Application** → open **Bot** →
@@ -162,9 +90,9 @@ admin_role_id = 123456789012345678
 log_channel_id = 123456789012345678
 
 [google]
-service_account_key_path = "secrets/service-account.json"
-shared_folder_id = "11gT-zxBjDzfUR4G4acZIHZ7bRlNSqRwv"
-template_spreadsheet_id = ""         # filled in after step 5
+auth = "oauth"
+shared_folder_id = "<the folder id from step 2>"
+template_spreadsheet_id = ""         # filled in after step 6
 
 [backend]
 url = "http://backend:8080"          # with Docker; "http://localhost:8080" without
@@ -181,26 +109,42 @@ Generate a random key in PowerShell:
 -join ((48..57)+(65..90)+(97..122) | Get-Random -Count 40 | ForEach-Object {[char]$_})
 ```
 
-## 5. Make the template (once)
-Copies Fall 2026 Unstoppable into the Shared Drive folder and empties it, keeping all formatting
-([[Setup Template Command]]). The example sheet is viewable by link, so the service account can
-copy it; if that fails, share the sheet with the service account's email.
+## 5. Sign in to Google (once)
+With Docker, build first, then run the sign-in:
+```powershell
+docker compose build
+docker compose run --rm -p 8085:8085 bot risen-bot google-login
+```
+Without Docker: `cargo run --release -p risen-bot -- google-login`.
+
+It prints a Google link. Open it **on the same computer**, sign in with the bot's account, pass
+the "unverified app" warning, and allow access. The browser then shows "Signed in" and the
+command saves `secrets/oauth-token.json`. If port 8085 is taken, use another, e.g.
+`-p 8090:8090 … google-login 8090`.
+
+The saved sign-in is a secret: it's in `secrets/`, which git ignores. To revoke it, remove
+"Risen League Bot" at <https://myaccount.google.com/permissions>, then run `google-login` again.
+
+## 6. Make the template (once)
+Copies Fall 2026 Unstoppable into the seasons folder and empties it, keeping all formatting
+([[Setup Template Command]]). The example sheet is viewable by link, so the bot's account can
+copy it; if that fails, share the sheet with the bot's account.
 
 With Docker:
 ```powershell
-docker compose build
 docker compose run --rm bot risen-bot setup-template 1moSQMCLilfnTEE6kP5p_ZFf7UeLpYh7Y-TyP3PtRKMI
 ```
 Without Docker:
 ```powershell
 cargo run --release -p risen-bot -- setup-template 1moSQMCLilfnTEE6kP5p_ZFf7UeLpYh7Y-TyP3PtRKMI
 ```
-It prints a line like `template_spreadsheet_id = "1AbC…"`. Paste it into `config.toml`.
+It first prints `Signed in as Google account …`, then a line like
+`template_spreadsheet_id = "1AbC…"`. Paste that into `config.toml`.
 
 Open the template and check it looks right. Edit the rules link, notes or legend colours there
 whenever you like; every new season copies it.
 
-## 6. Run
+## 7. Run
 ### With Docker
 ```powershell
 docker compose up -d
@@ -230,7 +174,7 @@ Invoke-RestMethod -Method Post -Uri http://localhost:8080/vet -ContentType 'appl
   -Headers @{ Authorization = "Bearer <same key>" } -Body $body
 ```
 
-## 7. First season
+## 8. First season
 1. `/newseason season:Fall year:2026 tournament_name:Unstoppable` ([[newseason command]])
    Tournaments without a default in `[vetting.rank_caps]` need `rank_cap:` (or `/setrankcap`
    later; `none` for no cap) before anyone can be vetted.
@@ -248,3 +192,69 @@ Try it on a throwaway season first (e.g. `tournament_name:Test rank_cap:none`) t
 on a real sheet.
 
 Problems? See [[Troubleshooting]].
+
+## Optional: Shared Drive with a service account
+Use this **instead of steps 1, 2 and 5** if your league has Google Workspace with a **Shared
+Drive** and you'd rather no person's account is involved: a service account never needs a
+browser sign-in and nothing expires. Service accounts have no Drive storage of their own, so the
+bot can then only create sheets inside a Shared Drive ([[Design Decisions]]). You need
+**Manager** access to the Shared Drive, or someone who has it.
+
+### Service account key
+1. Open <https://console.cloud.google.com/>, create a project (e.g. "risen-league-bot") and
+   enable **Google Sheets API** and **Google Drive API** (**APIs & Services → Library**). No
+   OAuth consent screen or client is needed.
+2. **IAM & Admin → Service Accounts → Create service account**. Give it a name; it needs no roles.
+3. Open the new account → **Keys → Add key → Create new key → JSON → Create**. Your browser
+   downloads a file named after your project id, like `risen-league-bot-1a2b3c4d5e6f.json`.
+   **This file is the key**:
+   Google generates it, you don't write it yourself, and it can only be downloaded once.
+4. In the repository folder, create a `secrets` folder and **move the downloaded file into it,
+   renamed to `service-account.json`**:
+   ```powershell
+   mkdir -Force secrets
+   Move-Item -Force "$HOME\Downloads\risen-league-bot-*.json" secrets\service-account.json
+   ```
+   (Change `risen-league-bot-*` to your project id if it differs.)
+   Don't create an empty `service-account.json` and paste into it by hand; an empty or partial
+   file fails with `parsing service account key JSON … EOF while parsing`.
+5. Check the file. It should be about 2 KB and start like this:
+   ```json
+   {
+     "type": "service_account",
+     "project_id": "risen-league-bot",
+     "private_key_id": "…",
+     "private_key": "-----BEGIN PRIVATE KEY-----\n…",
+     "client_email": "risen-bot@risen-league-bot.iam.gserviceaccount.com",
+   ```
+   It is in `.gitignore`; never share or commit it. If you lose it, delete the key on the
+   **Keys** tab and create a new one.
+6. Copy the account's email, e.g. `risen-bot@risen-league-bot.iam.gserviceaccount.com`.
+   You need it below.
+
+> [!warning] "Create new key" is blocked
+> If the button is greyed out or fails with `iam.disableServiceAccountKeyCreation`, your Google
+> organization forbids key downloads. An organization admin must allow it for this project under
+> **IAM & Admin → Organization Policies → Disable service account key creation**.
+
+### Shared Drive access
+1. A Manager of the Shared Drive opens it → **Manage members** → adds the service account's email
+   as **Content manager**. (Adding it to just the season folder also works, with the same role.)
+2. **If adding it fails**, the Workspace may block people outside the organization; service
+   accounts count as outside. A Workspace admin can allow it in the Shared Drive's settings
+   ("Allow people outside … to access files") or in the Admin console's Drive sharing settings.
+3. Copy the season folder's id: the last part of its URL,
+   `https://drive.google.com/drive/folders/<this part>`.
+4. `/newseason` tries to make each sheet viewable by anyone with the link. If the Shared Drive
+   forbids link sharing, the bot tells you and you share the sheet by hand.
+
+### Config
+In step 4, use these `[google]` keys instead:
+```toml
+[google]
+auth = "service_account"
+service_account_key_path = "secrets/service-account.json"
+shared_folder_id = "<the season folder in the Shared Drive>"
+template_spreadsheet_id = ""
+```
+Skip step 5. In step 6 the bot prints `Signed in as service account …`.

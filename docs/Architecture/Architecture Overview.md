@@ -18,7 +18,7 @@ flowchart LR
     V --> A[Autovetter<br/>op.gg rules]
     A --> C[selenium Chrome] --> O[op.gg]
     B -- Sheets v4 --> S[(Season sheet)]
-    B -- Drive v3 --> D[(Shared Drive folder<br/>sheets + screenshots)]
+    B -- Drive v3 --> D[(Drive seasons folder<br/>sheets + screenshots)]
     B -- messages --> L[Log channel]
     R[Riot tournament API] -. later: game results .-> V
     B -. later: codes .-> R

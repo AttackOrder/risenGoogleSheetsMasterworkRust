@@ -10,13 +10,16 @@ Google SDK is used.
 Two modes, chosen by `[google] auth` ([[Configuration]]). Both use the scopes `spreadsheets`
 and `drive`, and cache the access token until about a minute before it expires.
 
-| | `service_account` (default) | `oauth` |
+| | `oauth` (recommended) | `service_account` (optional) |
 |---|---|---|
-| Acts as | a service account | a real Google account |
-| Files owned by | the service account (no storage of its own) | that account |
-| Where sheets can go | a **Shared Drive** only | any folder the account can edit, including My Drive |
-| Secret files | `service-account.json` key | `oauth-client.json` + `oauth-token.json` |
-| How a token is got | sign a JWT (RS256) with the private key, trade it at Google's token endpoint | trade the saved refresh token at Google's token endpoint |
+| Acts as | a real Google account | a service account |
+| Files owned by | that account | the service account (no storage of its own) |
+| Where sheets can go | any folder the account can edit, including My Drive | a **Shared Drive** only |
+| Secret files | `oauth-client.json` + `oauth-token.json` | `service-account.json` key |
+| How a token is got | trade the saved refresh token at Google's token endpoint | sign a JWT (RS256) with the private key, trade it at Google's token endpoint |
+
+`service_account` is also what the bot uses when `auth` is left out of `config.toml`;
+`config.example.toml` sets `oauth`.
 
 **`risen-bot google-login [port]`** (`login.rs`) is the one-time sign-in for `oauth`: it prints a
 Google consent link (offline access, so Google returns a refresh token), waits on

@@ -63,7 +63,7 @@ A second report of the same match (or tiebreaker) is **refused**, unless it come
 which case it **replaces** the result, for corrections.
 
 ## Screenshot
-Uploaded to the season's "<title> Screenshots" folder on the Shared Drive, named like
+Uploaded to the season's "<title> Screenshots" folder in the seasons folder, named like
 `Week 3 - GGS 2-1 TF.png`, `Semifinals - GGS 3-0 CBT.png` or `Tiebreaker 1 - GGS 1-0 TF.png`. The link is posted in the log channel.
 
 ## Afterwards

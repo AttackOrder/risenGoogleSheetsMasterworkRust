@@ -27,7 +27,7 @@ which is only needed when several tournaments are running.
 
 | Command | Who | What it does |
 |---|---|---|
-| `/newseason season year tournament_name [rank_cap]` | Admin | Copies the template into the Shared Drive folder as e.g. "Fall 2026 Unstoppable", tries to share it view-only by link (warns if the Shared Drive forbids it), makes a screenshots folder, and writes the rank cap (default from `[vetting.rank_caps]`; with neither, vetting is refused until `/setrankcap`) to a hidden Bot Settings tab that vetting reads |
+| `/newseason season year tournament_name [rank_cap]` | Admin | Copies the template into the seasons folder as e.g. "Fall 2026 Unstoppable", tries to share it view-only by link (warns if the Drive forbids it), makes a screenshots folder, and writes the rank cap (default from `[vetting.rank_caps]`; with neither, vetting is refused until `/setrankcap`) to a hidden Bot Settings tab that vetting reads |
 | `/setrankcap cap` | Admin | Changes the season's rank cap (`Emerald 1`, `Master 399 LP`, `GM cutoff`, `none`) |
 | `/checkgrowth [team]` | Admin | Re-checks rostered players' ranks; anyone now above the cap is marked growth clause |
 | `/addteam team_name short_tag manager top jungle mid bottom support [sub1–sub5] [group]` | Admin | Parses every player (Riot IDs, op.gg or multi-op.gg links, any op.gg language) and adds the team; its players are purple until vetted |
@@ -65,23 +65,26 @@ stored in a hidden "Manager ID" column.
 
 ## Quick start
 
-See the **[Setup Guide](docs/Setup%20Guide.md)** for Google Cloud, Shared Drive and Discord setup.
-The bot signs in to Google as a **service account**, which can only create sheets in a **Shared
-Drive**. Without a Shared Drive (e.g. a free Gmail account), set `auth = "oauth"` and sign the bot
-in as a regular Google account once with `risen-bot google-login`; sheets then go in that
-account's My Drive (see "OAuth instead of a service account" in the guide). In short, with a
-service account:
+See the **[Setup Guide](docs/Setup%20Guide.md)** for the full Google Cloud and Discord setup.
+The bot signs in to Google with **OAuth** as a regular Google account (ideally a dedicated free
+Gmail account) and keeps the season sheets in that account's **My Drive**; no Google Workspace
+or Shared Drive is needed. In short:
 
 ```powershell
-copy config.example.toml config.toml   # fill in IDs; for Docker set [backend] url = "http://backend:8080"
+copy config.example.toml config.toml   # fill in IDs and shared_folder_id (a My Drive folder); auth = "oauth"
 copy .env.example .env                  # DISCORD_TOKEN, VET_API_KEY
-# Google Cloud → Service Accounts → Keys → Add key → JSON downloads the key file;
-# move it to secrets\service-account.json (Google generates it, don't create it by hand)
+# Google Cloud → enable the Sheets and Drive APIs, publish the OAuth consent screen, then
+# Credentials → OAuth client ID → Desktop app → Download JSON; move it to secrets\oauth-client.json
 docker compose build
+docker compose run --rm -p 8085:8085 bot risen-bot google-login   # sign in once as the bot's account
 docker compose run --rm bot risen-bot setup-template 1moSQMCLilfnTEE6kP5p_ZFf7UeLpYh7Y-TyP3PtRKMI
 # paste the printed template id into config.toml, then:
 docker compose up -d
 ```
+
+**Optional:** with Google Workspace, the bot can instead sign in as a **service account**
+(`auth = "service_account"`), which needs no browser sign-in but can only create sheets in a
+**Shared Drive**. See "Optional: Shared Drive with a service account" in the guide.
 
 ## Documentation
 

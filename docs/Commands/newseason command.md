@@ -19,7 +19,7 @@ tags: [command, admin]
 ## What it does
 1. Builds the title from `title_pattern` ([[Configuration]]): "Fall 2026 Unstoppable".
 2. Refuses if an active sheet already has that title.
-3. Copies the template into the Shared Drive folder, tagged as the tournament's season but
+3. Copies the template into the seasons folder (`shared_folder_id`), tagged as the tournament's season but
    **inactive** for now ([[Season Discovery and Metadata]]).
 4. Creates the folder **"Fall 2026 Unstoppable Screenshots"** for [[reportmatch command]].
 5. Saves the season's metadata in the sheet, writes the rank cap to a hidden **Bot Settings**
@@ -30,7 +30,7 @@ tags: [command, admin]
    left alone). If that fails, the reply warns: both stay active, so commands need the
    `tournament` option, and with it they use the new (newest) season. Moving the old sheet out of
    the seasons folder retires it.
-8. Makes the sheet viewable by anyone with the link. If the Shared Drive forbids that, it warns
+8. Makes the sheet viewable by anyone with the link. If the Drive forbids that (some Shared Drives do), it warns
    you to share by hand; the season is still created.
 9. Replies with the link and posts to the log channel.
 

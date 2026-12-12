@@ -28,11 +28,11 @@ With Docker, put `DISCORD_TOKEN` and `VET_API_KEY` in `.env` ([[Docker and Deplo
 ### `[google]`
 | Key | Meaning |
 |---|---|
-| `auth` | `"service_account"` (default) or `"oauth"`; see [[Google API Client]] |
+| `auth` | `"oauth"` (recommended; set in `config.example.toml`) or `"service_account"` (optional, needs a Shared Drive; also used when `auth` is left out); see [[Google API Client]] |
 | `service_account_key_path` | service account JSON key; default `secrets/service-account.json` |
 | `oauth_client_path` | `oauth` mode: OAuth client JSON from Google Cloud; default `secrets/oauth-client.json` |
 | `oauth_token_path` | `oauth` mode: sign-in saved by `risen-bot google-login`; default `secrets/oauth-token.json` |
-| `shared_folder_id` | folder for season sheets and screenshot folders: inside a Shared Drive for `service_account`, any folder the account can edit for `oauth` |
+| `shared_folder_id` | folder for season sheets and screenshot folders: any folder the account can edit (e.g. in its My Drive) for `oauth`, inside a Shared Drive for `service_account` |
 | `template_spreadsheet_id` | printed by the [[Setup Template Command]]; empty until then |
 
 ### `[backend]`
