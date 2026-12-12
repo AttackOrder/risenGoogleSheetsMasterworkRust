@@ -2,6 +2,7 @@
 //! (`Driver(uc=True)` with AdGuard DNS ad-blocking).
 //!
 //! - 2025/2026 peak ranks (and current rank) come from League of Graphs.
+//! - This season's peak also comes from op.gg; the higher one counts.
 //! - 2025/2026 solo queue game counts come from op.gg.
 //!
 //! Works on Windows, macOS (Intel and Apple Silicon), and Linux (via Xvfb in Docker).
@@ -37,16 +38,20 @@ impl PythonCommand {
     }
 }
 
+/// Default minimum cooldown between consecutive browser scrapes across all callers.
+const DEFAULT_SCRAPE_PAUSE: Duration = Duration::from_secs(5);
+
 pub struct UcScraper {
     pub region: String,
     pub cache_ttl: Duration,
+    pub scrape_pause: Duration,
     pub script_path: PathBuf,
     pub timeout: Duration,
     python_override: Option<String>,
     resolved_python: OnceCell<PythonCommand>,
     cache: Mutex<HashMap<String, (Instant, AccountStats)>>,
-    /// One browser session at a time to avoid concurrent uc_driver patching races.
-    browser: Mutex<()>,
+    /// Serializes browser sessions and tracks when the last scrape finished for rate limiting.
+    browser: Mutex<Option<Instant>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -65,6 +70,11 @@ struct ScraperOutput {
     current: Option<String>,
     #[serde(default)]
     season_peaks: BTreeMap<String, String>,
+    /// op.gg's "Top tier" and the season it belongs to.
+    #[serde(default)]
+    opgg_top_tier: Option<String>,
+    #[serde(default)]
+    opgg_current_season: Option<u16>,
     #[serde(default)]
     games: BTreeMap<String, u32>,
     #[serde(default)]
@@ -73,16 +83,21 @@ struct ScraperOutput {
 
 impl UcScraper {
     pub fn new(region: String, cache_ttl: Duration) -> Self {
+        Self::with_pause(region, cache_ttl, DEFAULT_SCRAPE_PAUSE)
+    }
+
+    pub fn with_pause(region: String, cache_ttl: Duration, scrape_pause: Duration) -> Self {
         let python_override = std::env::var("PYTHON_BIN").ok().filter(|s| !s.trim().is_empty());
         Self {
             region,
             cache_ttl,
+            scrape_pause,
             script_path: resolve_script_path(),
             timeout: SCRAPE_TIMEOUT,
             python_override,
             resolved_python: OnceCell::new(),
             cache: Mutex::new(HashMap::new()),
-            browser: Mutex::new(()),
+            browser: Mutex::new(None),
         }
     }
 
@@ -322,6 +337,19 @@ pub fn parse_scraper_output(stdout: &str, checked_peaks: &[u16]) -> Result<Accou
                 }
             }
 
+            let opgg_peak = match (out.opgg_top_tier.as_deref(), out.opgg_current_season) {
+                (Some(s), Some(year)) if !s.trim().is_empty() => {
+                    let r = Rank::parse(s)
+                        .ok_or_else(|| FetchError::Failed(format!("unrecognised op.gg peak rank `{s}`")))?;
+                    Some((year, r))
+                }
+                (Some(s), None) => {
+                    tracing::warn!("op.gg peak `{s}` not counted: its season wasn't found on the page");
+                    None
+                }
+                _ => None,
+            };
+
             let mut games = BTreeMap::new();
             for (year_str, count) in out.games {
                 if let Ok(year) = year_str.parse::<u16>() {
@@ -330,7 +358,7 @@ pub fn parse_scraper_output(stdout: &str, checked_peaks: &[u16]) -> Result<Accou
             }
 
             let checked_peak_seasons: BTreeSet<u16> = checked_peaks.iter().copied().collect();
-            Ok(AccountStats { current, season_peaks, checked_peak_seasons, games })
+            Ok(AccountStats { current, season_peaks, opgg_peak, checked_peak_seasons, games })
         }
         "not_found" => Err(FetchError::NotFound),
         "failed" => Err(FetchError::Failed(
@@ -351,11 +379,20 @@ impl AccountSource for UcScraper {
         if let Some(stats) = self.cached(account, peak_seasons, game_seasons).await {
             return Ok(stats);
         }
-        let _one_at_a_time = self.browser.lock().await;
+        let mut last_scrape = self.browser.lock().await;
         if let Some(stats) = self.cached(account, peak_seasons, game_seasons).await {
             return Ok(stats);
         }
+        if let Some(at) = *last_scrape {
+            let elapsed = at.elapsed();
+            if elapsed < self.scrape_pause {
+                let wait = self.scrape_pause - elapsed;
+                tracing::debug!(account = %account, wait_ms = wait.as_millis(), "rate-limiting next browser scrape");
+                tokio::time::sleep(wait).await;
+            }
+        }
         let result = self.run_scraper(account, peak_seasons, game_seasons).await;
+        *last_scrape = Some(Instant::now());
         if let Ok(stats) = &result {
             self.cache.lock().await.insert(account.key(), (Instant::now(), stats.clone()));
         }
@@ -386,6 +423,20 @@ mod tests {
     }
 
     #[test]
+    fn parses_opgg_peak() {
+        let peak = |fields: &str| {
+            let json = format!(r#"{{"status":"ok","current":null,"season_peaks":{{}},"games":{{}}{fields}}}"#);
+            parse_scraper_output(&json, &[2025, 2026]).map(|s| s.opgg_peak)
+        };
+        let full = r#","opgg_top_tier":"Diamond 4 30 LP","opgg_current_season":2026"#;
+        assert_eq!(peak(full), Ok(Some((2026, Rank::new(Tier::Diamond, 4, 30)))));
+        assert_eq!(peak(r#","opgg_top_tier":"Diamond 4 30 LP","opgg_current_season":null"#), Ok(None));
+        assert_eq!(peak(r#","opgg_top_tier":null,"opgg_current_season":2026"#), Ok(None));
+        assert_eq!(peak(""), Ok(None));
+        assert!(peak(r#","opgg_top_tier":"Wood 5","opgg_current_season":2026"#).is_err());
+    }
+
+    #[test]
     fn parses_not_found_and_failed() {
         assert_eq!(
             parse_scraper_output(r#"{"status":"not_found","error":"missing"}"#, &[2025, 2026]),
@@ -401,5 +452,28 @@ mod tests {
     fn script_path_resolves() {
         let p = resolve_script_path();
         assert!(p.ends_with("scrape_account.py"), "{}", p.display());
+    }
+
+    #[tokio::test]
+    async fn cached_fetch_returns_immediately_without_pause() {
+        let scraper = UcScraper::with_pause("na".into(), Duration::from_secs(60), Duration::from_secs(30));
+        let id = RiotId::parse("SCK#goat").unwrap();
+        let seeded = AccountStats {
+            current: Some(Rank::new(Tier::Diamond, 4, 29)),
+            season_peaks: [(2025, Rank::new(Tier::Emerald, 1, 18))].into_iter().collect(),
+            opgg_peak: None,
+            checked_peak_seasons: [2025, 2026].into_iter().collect(),
+            games: [(2025, 518), (2026, 469)].into_iter().collect(),
+        };
+        scraper.cache.lock().await.insert(id.key(), (Instant::now(), seeded.clone()));
+
+        let start = Instant::now();
+        let (r1, r2) = tokio::join!(
+            scraper.fetch(&id, &[2025, 2026], &[2025, 2026]),
+            scraper.fetch(&id, &[2025, 2026], &[2025, 2026]),
+        );
+        assert_eq!(r1.unwrap(), seeded);
+        assert_eq!(r2.unwrap(), seeded);
+        assert!(start.elapsed() < Duration::from_secs(1));
     }
 }

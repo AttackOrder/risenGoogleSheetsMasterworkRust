@@ -2,7 +2,8 @@
 //!
 //! [`RankVetter`] applies the league's rules (see [`judge`]) to solo queue data fetched
 //! through an [`AccountSource`] (the real one is [`crate::uc_scraper::UcScraper`], which
-//! reads 2025/2026 peak ranks from League of Graphs and 2025/2026 game counts from op.gg).
+//! reads 2025/2026 peak ranks from League of Graphs, and this season's peak and the 2025/2026 game
+//! counts from op.gg).
 //! [`StubAutovetter`] approves everyone, for testing without a browser.
 
 use async_trait::async_trait;
@@ -11,9 +12,8 @@ use risen_shared::vetting::{PlayerToVet, PlayerVerdict, VetResponse, VetRules, V
 use risen_shared::RiotId;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::Mutex;
-use tokio::time::Instant;
 
 #[async_trait]
 pub trait Autovetter: Send + Sync {
@@ -43,13 +43,15 @@ impl Autovetter for StubAutovetter {
     }
 }
 
-/// One account's solo queue data: peak ranks from League of Graphs and game counts from op.gg.
+/// One account's solo queue data from League of Graphs and op.gg.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct AccountStats {
     /// Current solo queue rank, if ranked.
     pub current: Option<Rank>,
     /// Peak solo queue rank per season from League of Graphs (e.g. 2025, 2026).
     pub season_peaks: BTreeMap<u16, Rank>,
+    /// op.gg's peak ("Top tier") for its current season. League of Graphs can miss a short peak.
+    pub opgg_peak: Option<(u16, Rank)>,
     /// Seasons whose peak ranks were checked (used so unranked seasons still cache).
     pub checked_peak_seasons: BTreeSet<u16>,
     /// Solo queue games per season from op.gg (e.g. 2025, 2026).
@@ -61,6 +63,8 @@ pub struct AccountStats {
 pub enum RankSource {
     /// A season's peak rank from League of Graphs.
     LeagueOfGraphsPeak(u16),
+    /// The current season's peak rank from op.gg.
+    OpggPeak(u16),
     /// Current solo queue rank.
     Current,
 }
@@ -69,25 +73,25 @@ impl RankSource {
     fn describe(self) -> String {
         match self {
             RankSource::LeagueOfGraphsPeak(y) => format!("{y} peak (League of Graphs)"),
+            RankSource::OpggPeak(y) => format!("{y} peak (op.gg)"),
             RankSource::Current => "current rank".into(),
         }
     }
 }
 
 impl AccountStats {
-    /// The rank that counts for the cap: the highest among `season_peaks` for `peak_seasons`
-    /// and the `current` rank.
+    /// The rank that counts for the cap: the highest among `season_peaks` and `opgg_peak` for
+    /// `peak_seasons`, and the `current` rank. League of Graphs is named when op.gg only matches it.
     pub fn counted_rank(&self, peak_seasons: &[u16]) -> Option<(Rank, RankSource)> {
         let peak = peak_seasons
             .iter()
             .filter_map(|&y| self.season_peaks.get(&y).map(|&r| (r, y)))
             .max_by(|(r1, y1), (r2, y2)| r1.cmp(r2).then(y1.cmp(y2)))
             .map(|(r, y)| (r, RankSource::LeagueOfGraphsPeak(y)));
+        let opgg = self.opgg_peak.filter(|(y, _)| peak_seasons.contains(y)).map(|(y, r)| (r, RankSource::OpggPeak(y)));
         let current = self.current.map(|r| (r, RankSource::Current));
-        match (peak, current) {
-            (Some(p), Some(c)) => Some(if c.0 > p.0 { c } else { p }),
-            (p, c) => p.or(c),
-        }
+        // Earlier sources win ties.
+        [peak, opgg, current].into_iter().flatten().reduce(|best, next| if next.0 > best.0 { next } else { best })
     }
 
     fn games_in(&self, season: u16) -> u32 {
@@ -106,8 +110,8 @@ pub enum FetchError {
 
 #[async_trait]
 pub trait AccountSource: Send + Sync {
-    /// Fetches an account's data: peak ranks for `peak_seasons` (League of Graphs) and
-    /// solo queue game counts for `game_seasons` (op.gg).
+    /// Fetches an account's data: peak ranks for `peak_seasons` (League of Graphs, and op.gg for
+    /// its current season) and solo queue game counts for `game_seasons` (op.gg).
     async fn fetch(
         &self,
         account: &RiotId,
@@ -148,7 +152,10 @@ impl Autovetter for RankVetter {
                 needs_browser |= !self.source.is_cached(a, peak_seasons, &game_seasons).await;
             }
             if let (true, Some(at)) = (needs_browser, *last_use) {
-                tokio::time::sleep_until(at + self.player_pause).await;
+                let elapsed = at.elapsed();
+                if elapsed < self.player_pause {
+                    tokio::time::sleep(self.player_pause - elapsed).await;
+                }
             }
             let mut results = Vec::with_capacity(player.accounts.len());
             for a in &player.accounts {
@@ -192,8 +199,8 @@ fn meets_games(stats: &AccountStats, rules: &VetRules) -> bool {
 /// 1. An account not found in the region → denied (wrong Riot ID). An account that couldn't be
 ///    read → manual review.
 /// 2. The **highest account** is the one with the highest counted rank (highest peak across
-///    `peak_seasons` from League of Graphs, or current rank, whichever is higher). Ties go to
-///    the earlier account.
+///    `peak_seasons` from League of Graphs, op.gg's peak for the current season, or current
+///    rank, whichever is higher). Ties go to the earlier account.
 /// 3. Its rank must be at or below the cap. Over it → denied; in a re-check, approved as
 ///    growth clause instead.
 /// 4. (Not in re-checks.) The highest account alone must meet the game minimums in one of
@@ -326,9 +333,31 @@ mod tests {
         AccountStats {
             current: current.map(rank),
             season_peaks: peaks.iter().map(|&(y, r)| (y, rank(r))).collect(),
+            opgg_peak: None,
             checked_peak_seasons: [2025, 2026].into_iter().collect(),
             games: games.iter().copied().collect(),
         }
+    }
+
+    #[test]
+    fn opgg_peak_counts_when_higher() {
+        let seasons = [2025, 2026];
+        let with = |peaks: &[(u16, &str)], opgg: (u16, &str)| AccountStats {
+            opgg_peak: Some((opgg.0, rank(opgg.1))),
+            ..stats(Some("Emerald 1 58 LP"), peaks, &[])
+        };
+        // League of Graphs missed this season's peak.
+        let s = with(&[(2025, "Diamond 4 9 LP")], (2026, "Diamond 4 30 LP"));
+        let (r, source) = s.counted_rank(&seasons).unwrap();
+        assert_eq!((r, source.describe().as_str()), (rank("Diamond 4 30 LP"), "2026 peak (op.gg)"));
+        // A higher or equal League of Graphs peak is the one named.
+        for peak in ["Diamond 3 1 LP", "Diamond 4 30 LP"] {
+            let s = with(&[(2026, peak)], (2026, "Diamond 4 30 LP"));
+            assert_eq!(s.counted_rank(&seasons), Some((rank(peak), RankSource::LeagueOfGraphsPeak(2026))));
+        }
+        // A season the rules don't look at doesn't count.
+        let s = with(&[(2026, "Emerald 1 60 LP")], (2027, "Diamond 1"));
+        assert_eq!(s.counted_rank(&seasons), Some((rank("Emerald 1 60 LP"), RankSource::LeagueOfGraphsPeak(2026))));
     }
 
     fn rules(cap: &str) -> VetRules {
@@ -468,5 +497,52 @@ mod tests {
         let v = run(&["A#NA1", "B#NA1"], vec![ok(), Err(FetchError::Failed("Cloudflare challenge".into()))], &r);
         assert_eq!(v.status, VetStatus::ManualReview);
         assert!(v.reason.contains("`B#NA1`: Cloudflare challenge"), "{}", v.reason);
+    }
+
+    struct ConcurrentSpySource {
+        active: std::sync::atomic::AtomicUsize,
+        max_active: std::sync::atomic::AtomicUsize,
+        cached: bool,
+    }
+
+    #[async_trait]
+    impl AccountSource for ConcurrentSpySource {
+        async fn fetch(
+            &self,
+            _account: &RiotId,
+            _peak_seasons: &[u16],
+            _game_seasons: &[u16],
+        ) -> Result<AccountStats, FetchError> {
+            use std::sync::atomic::Ordering;
+            let cur = self.active.fetch_add(1, Ordering::SeqCst) + 1;
+            self.max_active.fetch_max(cur, Ordering::SeqCst);
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            self.active.fetch_sub(1, Ordering::SeqCst);
+            Ok(stats(None, &[], &[(2025, 200), (2026, 200)]))
+        }
+
+        async fn is_cached(&self, _account: &RiotId, _peak_seasons: &[u16], _game_seasons: &[u16]) -> bool {
+            self.cached
+        }
+    }
+
+    #[tokio::test]
+    async fn concurrent_vet_roster_calls_are_serialized_and_rate_limited() {
+        use std::sync::atomic::Ordering;
+        let spy = Arc::new(ConcurrentSpySource {
+            active: Default::default(),
+            max_active: Default::default(),
+            cached: false,
+        });
+        let vetter = RankVetter::new(spy.clone(), Duration::from_millis(40));
+        let r = rules("Emerald 1");
+        let p1 = vec![player(&["A#NA1"])];
+        let p2 = vec![player(&["B#NA1"])];
+        let start = Instant::now();
+        let (a, b) = tokio::join!(vetter.vet_roster(&p1, &r), vetter.vet_roster(&p2, &r));
+        a.unwrap();
+        b.unwrap();
+        assert_eq!(spy.max_active.load(Ordering::SeqCst), 1);
+        assert!(start.elapsed() >= Duration::from_millis(70), "elapsed {:?}", start.elapsed());
     }
 }

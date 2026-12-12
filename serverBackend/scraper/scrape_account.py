@@ -73,8 +73,18 @@ RANK_EXTRACT_RE = re.compile(
     rf"\b(?:({APEX_TIERS})(?:[,\s()]*([\d,]+)\s*LP)?|({DIV_TIERS})\s+(I{{1,3}}|IV|[1-4])\b(?:[,\s()]*([\d,]+)\s*LP)?)\b",
     re.IGNORECASE,
 )
+OPGG_SOLO_START_RE = re.compile(
+    rf"\nRanked Solo/Duo\n(?:Unranked|(?:{TIERS}))"
+)
+OPGG_SOLO_END_RE = re.compile(r"\n(?:Ranked Flex|Ranked 5s)\n")
 OPGG_SOLO_RANK_RE = re.compile(
-    rf"\nRanked Solo/Duo\n((?:{TIERS})(?: [1-4])?)\n([\d,]+) LP"
+    rf"^((?:{TIERS})(?: [1-4])?)\n([\d,]+) LP"
+)
+OPGG_TOP_TIER_RE = re.compile(
+    rf"\n((?:{TIERS})(?: [1-4])?)\n([\d,]+) LP\nTop tier"
+)
+OPGG_CURRENT_SEASON_RE = re.compile(
+    r"\bS(\d{4}) (?:play style|most-played champions)"
 )
 GRAPH_DD1_RE = re.compile(
     r"#graphDD1.*?const\s+graphData\s*=\s*(\[.*?\]);\s*const\s+lpData\s*=\s*(\{.*?\});\s*const\s+rankData\s*=\s*(\{.*?\});",
@@ -193,8 +203,8 @@ def parse_log_badge_peaks(html: str, peak_seasons: list[int]) -> dict[int, str]:
 def parse_log_graph_peaks(html: str, peak_seasons: list[int]) -> dict[int, str]:
     """
     Extracts Soloqueue season peaks from League of Graphs' #graphDD1 ranking history.
-    Segments split by `null` values in `graphData` correspond to Riot's seasons (so early
-    January games before the season reset stay in the previous season's year).
+    Uses each point's own UTC timestamp, shifting early-January pre-reset points
+    (before a January `null` reset gap in `graphData`) to the previous season.
     """
     if not peak_seasons:
         return {}
@@ -208,47 +218,38 @@ def parse_log_graph_peaks(html: str, peak_seasons: list[int]) -> dict[int, str]:
     except Exception:
         return {}
 
-    segments: list[list[int]] = []
-    current: list[int] = []
-    for pt in graph_data:
+    season_starts: dict[int, int] = {}
+    for i, pt in enumerate(graph_data):
         if not isinstance(pt, list) or len(pt) < 2:
             continue
-        ts, val = pt[0], pt[1]
-        if val is None:
-            if current:
-                segments.append(current)
-                current = []
-        else:
-            current.append(int(ts))
-    if current:
-        segments.append(current)
+        if pt[1] is None:
+            dt = datetime.datetime.fromtimestamp(int(pt[0]) / 1000.0, datetime.timezone.utc)
+            if dt.month == 1 and dt.day <= 25 and dt.year not in season_starts:
+                for nxt in graph_data[i + 1 :]:
+                    if isinstance(nxt, list) and len(nxt) >= 2 and nxt[1] is not None:
+                        season_starts[dt.year] = int(nxt[0])
+                        break
 
     peaks: dict[int, str] = {}
     wanted = set(peak_seasons)
-    for seg in segments:
-        # Determine the season year from the segment's timestamps (excluding Jan 1-20 overlap).
-        years = [
-            datetime.datetime.fromtimestamp(ts / 1000.0, datetime.timezone.utc).year
-            for ts in seg
-        ]
-        # Most points in a season segment lie in that season's calendar year.
-        seg_year = max(set(years), key=years.count)
-        if seg_year not in wanted:
+    for ts_key, entry in rank_data.items():
+        if not entry or entry.get("slug") == "all":
+            continue
+        ts = int(ts_key)
+        dt = datetime.datetime.fromtimestamp(ts / 1000.0, datetime.timezone.utc)
+        year = dt.year - 1 if (dt.month == 1 and dt.day <= 25 and dt.year in season_starts and ts < season_starts[dt.year]) else dt.year
+        if year not in wanted:
             continue
 
-        for ts in seg:
-            ts_key = str(ts)
-            entry = rank_data.get(ts_key)
-            if not entry or entry.get("slug") == "all":
-                continue
-            tier_str = entry.get("tierRankString")
-            lp = lp_data.get(ts_key, 0)
-            cleaned = clean_rank(f"{tier_str} {lp} LP")
-            if not cleaned:
-                continue
-            prev = peaks.get(seg_year)
-            if prev is None or rank_sort_key(cleaned) > rank_sort_key(prev):
-                peaks[seg_year] = cleaned
+        tier_str = entry.get("tierRankString")
+        lp = lp_data.get(ts_key)
+        lp_num = 0 if lp is None else int(lp)
+        cleaned = clean_rank(f"{tier_str} {lp_num} LP")
+        if not cleaned:
+            continue
+        prev = peaks.get(year)
+        if prev is None or rank_sort_key(cleaned) > rank_sort_key(prev):
+            peaks[year] = cleaned
 
     return peaks
 
@@ -307,12 +308,28 @@ def parse_log_current_rank(html: str) -> str | None:
     return None
 
 
-def parse_opgg_current_rank(body_text: str) -> str | None:
-    """Fallback: parses current Solo/Duo rank from op.gg's visible text."""
-    m = OPGG_SOLO_RANK_RE.search(body_text)
-    if not m:
-        return None
-    return clean_rank(f"{m.group(1)} {m.group(2)} LP")
+def parse_opgg_profile(body_text: str) -> tuple[str | None, str | None, int | None]:
+    """
+    Parses op.gg's Ranked Solo/Duo box from visible text:
+    returns (current_rank, top_tier_peak, current_season).
+    """
+    m_start = OPGG_SOLO_START_RE.search(body_text)
+    if not m_start:
+        return None, None, None
+    rest = body_text[m_start.start() + len("\nRanked Solo/Duo\n") :]
+    m_end = OPGG_SOLO_END_RE.search(rest)
+    section = rest[: m_end.start()] if m_end else rest
+
+    m_cur = OPGG_SOLO_RANK_RE.search(section)
+    current = clean_rank(f"{m_cur.group(1)} {m_cur.group(2)} LP") if m_cur else None
+
+    m_top = OPGG_TOP_TIER_RE.search(section)
+    top_tier = clean_rank(f"{m_top.group(1)} {m_top.group(2)} LP") if m_top else None
+
+    m_season = OPGG_CURRENT_SEASON_RE.search(body_text)
+    current_season = int(m_season.group(1)) if m_season else None
+
+    return current, top_tier, current_season
 
 
 def parse_opgg_season_ids(options: list[list[str]]) -> dict[int, list[str]]:
@@ -504,15 +521,15 @@ def wait_opgg_condition(sb, url: str, pred, timeout: float = 20.0) -> tuple[str,
         sb.sleep(0.5)
 
 
-def fetch_opgg_games(
+def fetch_opgg_profile_and_games(
     sb,
     game_name: str,
     tag_line: str,
     region: str,
     game_seasons: list[int],
-) -> tuple[str, dict[int, int], str | None, str | None]:
+) -> tuple[str, dict[int, int], str | None, str | None, int | None, str | None]:
     """
-    Returns (status, games_by_year, fallback_current_rank, error_message).
+    Returns (status, games_by_year, fallback_current_rank, opgg_top_tier, opgg_current_season, error_message).
     """
     url_name = urllib.parse.quote(game_name, safe="-_.~")
     url_tag = urllib.parse.quote(tag_line, safe="-_.~")
@@ -525,11 +542,11 @@ def fetch_opgg_games(
     title, body, ok = wait_opgg_condition(sb, profile_url, profile_ready)
     if not ok:
         if is_challenge(title, body):
-            return "failed", {}, None, "op.gg showed a bot check instead of the page"
-        return "failed", {}, None, "op.gg profile page didn't load Ranked Solo/Duo"
+            return "failed", {}, None, None, None, "op.gg showed a bot check instead of the page"
+        return "failed", {}, None, None, None, "op.gg profile page didn't load Ranked Solo/Duo"
 
     if "No search results for" in body:
-        return "not_found", {}, None, "Summoner not found on op.gg"
+        return "not_found", {}, None, None, None, "Summoner not found on op.gg"
 
     # Press op.gg's Update button if available, then reload.
     try:
@@ -547,12 +564,12 @@ def fetch_opgg_games(
         sb.sleep(6.0)
         title, body, ok = wait_opgg_condition(sb, profile_url, profile_ready)
         if not ok:
-            return "failed", {}, None, "op.gg profile reload timed out after Update"
+            return "failed", {}, None, None, None, "op.gg profile reload timed out after Update"
 
-    fallback_current = parse_opgg_current_rank(body)
+    fallback_current, opgg_top_tier, opgg_current_season = parse_opgg_profile(body)
 
     if not game_seasons:
-        return "ok", {}, fallback_current, None
+        return "ok", {}, fallback_current, opgg_top_tier, opgg_current_season, None
 
     champions_url = f"{profile_url}/champions?queue_type=SOLORANKED"
     title, body, ok = wait_opgg_condition(
@@ -560,8 +577,8 @@ def fetch_opgg_games(
     )
     if not ok:
         if is_challenge(title, body):
-            return "failed", {}, fallback_current, "op.gg showed a bot check on Champions page"
-        return "failed", {}, fallback_current, "couldn't load op.gg Champions page"
+            return "failed", {}, fallback_current, opgg_top_tier, opgg_current_season, "op.gg showed a bot check on Champions page"
+        return "failed", {}, fallback_current, opgg_top_tier, opgg_current_season, "couldn't load op.gg Champions page"
 
     try:
         options = (
@@ -577,7 +594,7 @@ def fetch_opgg_games(
 
     ids = parse_opgg_season_ids(options)
     if not ids:
-        return "failed", {}, fallback_current, "couldn't read op.gg's season list"
+        return "failed", {}, fallback_current, opgg_top_tier, opgg_current_season, "couldn't read op.gg's season list"
 
     games: dict[int, int] = {}
     for year in game_seasons:
@@ -589,12 +606,12 @@ def fetch_opgg_games(
             )
             if not t_ok:
                 if is_challenge(t_title, t_body):
-                    return "failed", {}, fallback_current, f"op.gg showed a bot check on season {year}"
-                return "failed", {}, fallback_current, f"op.gg season {year} games didn't load"
+                    return "failed", {}, fallback_current, opgg_top_tier, opgg_current_season, f"op.gg showed a bot check on season {year}"
+                return "failed", {}, fallback_current, opgg_top_tier, opgg_current_season, f"op.gg season {year} games didn't load"
             total += parse_opgg_season_games(t_body) or 0
         games[year] = total
 
-    return "ok", games, fallback_current, None
+    return "ok", games, fallback_current, opgg_top_tier, opgg_current_season, None
 
 
 def scrape_account(payload: dict[str, Any]) -> dict[str, Any]:
@@ -636,26 +653,26 @@ def scrape_account(payload: dict[str, Any]) -> dict[str, Any]:
                                         continue
                                     return {"status": "failed", "error": last_error}
 
-                                games: dict[int, int] = {}
-                                if game_seasons:
-                                    opgg_status, games, opgg_current, opgg_err = fetch_opgg_games(
-                                        sb, game_name, tag_line, region, game_seasons
-                                    )
-                                    if opgg_status == "not_found":
-                                        return {"status": "not_found", "error": opgg_err}
-                                    if opgg_status != "ok":
-                                        last_error = opgg_err or "op.gg scrape failed"
-                                        if attempt < max_retries - 1:
-                                            log(f"Retrying after op.gg error: {last_error}")
-                                            continue
-                                        return {"status": "failed", "error": last_error}
-                                    if current_rank is None:
-                                        current_rank = opgg_current
+                                opgg_status, games, opgg_current, opgg_top_tier, opgg_current_season, opgg_err = fetch_opgg_profile_and_games(
+                                    sb, game_name, tag_line, region, game_seasons
+                                )
+                                if opgg_status == "not_found":
+                                    return {"status": "not_found", "error": opgg_err}
+                                if opgg_status != "ok":
+                                    last_error = opgg_err or "op.gg scrape failed"
+                                    if attempt < max_retries - 1:
+                                        log(f"Retrying after op.gg error: {last_error}")
+                                        continue
+                                    return {"status": "failed", "error": last_error}
+                                if current_rank is None:
+                                    current_rank = opgg_current
 
                                 return {
                                     "status": "ok",
                                     "current": current_rank,
                                     "season_peaks": {str(k): v for k, v in season_peaks.items()},
+                                    "opgg_top_tier": opgg_top_tier,
+                                    "opgg_current_season": opgg_current_season,
                                     "games": {str(k): v for k, v in games.items()},
                                 }
                 except Exception as exc:

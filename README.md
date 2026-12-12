@@ -13,7 +13,7 @@ a weekly schedule, a playoff bracket, tournament codes and a growth-clause track
 
 `/vet` sends the purple (not yet vetted) names `/addteam` writes to the backend's autovetter,
 and `/replacemember` and `/subin` vet the new player before changing a roster. The autovetter checks solo queue
-ranks (League of Graphs) and game counts (op.gg) with a Python script the backend runs; see [docs/Integrations/Autovetter.md](docs/Integrations/Autovetter.md).
+ranks (League of Graphs, and op.gg for this season's peak) and game counts (op.gg) with a Python script the backend runs; see [docs/Integrations/Autovetter.md](docs/Integrations/Autovetter.md).
 Each season's rank cap is stored in its sheet (hidden Bot Settings tab), set when
 you run `/newseason`; the game minimums are under `[vetting]` in `config.toml`.
 Tournament codes are **placeholders** until the Riot API is connected (`discordBot/src/riot_codes.rs`).

@@ -17,7 +17,7 @@ use tracing_subscriber::EnvFilter;
 /// - `PYTHON_BIN`      optional path to Python 3 executable with `seleniumbase` installed
 /// - `SCRAPER_SCRIPT`  optional path to `scrape_account.py`
 /// - `VET_CACHE_HOURS` how long an account's data is reused (default 24)
-/// - `VET_PLAYER_PAUSE_SECS` pause between players that needed the browser (default 3)
+/// - `VET_PLAYER_PAUSE_SECS` minimum pause between browser scrapes across all requests (default 5)
 /// - `VET_SPLIT_YEAR`  split year for requests that send no rules (default 2027)
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -47,9 +47,18 @@ async fn main() -> anyhow::Result<()> {
             Arc::new(StubAutovetter)
         }
         "uc" | "opgg" => {
-            tracing::info!("vetting with League of Graphs (peaks) + op.gg (games) via SeleniumBase UC");
-            let scraper = UcScraper::new(region.clone(), Duration::from_secs(num("VET_CACHE_HOURS", 24)? * 3600));
-            Arc::new(RankVetter::new(Arc::new(scraper), Duration::from_secs(num("VET_PLAYER_PAUSE_SECS", 3)?)))
+            let pause = Duration::from_secs(num("VET_PLAYER_PAUSE_SECS", 5)?);
+            tracing::info!(
+                "vetting with League of Graphs (peaks) + op.gg (games) via SeleniumBase UC (scrape pause {}s)",
+                pause.as_secs()
+            );
+            let scraper = UcScraper::with_pause(
+                region.clone(),
+                Duration::from_secs(num("VET_CACHE_HOURS", 24)? * 3600),
+                pause,
+            );
+            // UcScraper enforces `pause` globally across single-player and batch requests.
+            Arc::new(RankVetter::new(Arc::new(scraper), Duration::ZERO))
         }
         other => anyhow::bail!("VETTER must be `uc`, `opgg`, or `stub`, not `{other}`"),
     };

@@ -5,8 +5,8 @@ tags: [integration]
 
 Decides whether each player is eligible. Lives in the [[Server Backend]]
 (`serverBackend/src/autovetter.rs`); the [[Discord Bot]] calls it through `vetter_client.rs`.
-Solo queue only: ranks come from **League of Graphs**, game counts from **op.gg**. The Rust code
-doesn't scrape; it runs a Python script (`serverBackend/scraper/scrape_account.py`) that drives
+Solo queue only: ranks come from **League of Graphs**, this season's peak also from **op.gg**, and
+game counts from **op.gg**. The Rust code doesn't scrape; it runs a Python script (`serverBackend/scraper/scrape_account.py`) that drives
 the browser.
 
 ## The rules
@@ -49,6 +49,9 @@ Only an explicit `none` vets without a cap: the reply and the log channel say so
 
 ### Where the numbers come from
 - **Peaks and current rank:** League of Graphs, for the two seasons before `split_year`.
+- **This season's peak, again:** op.gg's "Top tier", because League of Graphs can miss a short peak.
+  The higher of the two counts, and the result names its source: "2026 peak (op.gg)". It's ignored
+  if its season isn't one being checked, or (with a warning in the backend's log) isn't on the page.
 - **Games:** op.gg's Champions page filtered to Ranked Solo/Duo, one season at a time (splits of a
   season are added together).
 

@@ -258,10 +258,16 @@ pub async fn vet_players(
 ) -> Result<Vetting> {
     let (rules, cap_note) = vet_rules(ctx.data(), season, recheck).await?;
     let accounts: usize = players.iter().map(|(_, a)| a.len()).sum();
+    let ahead = ctx.data().vetter.queued_count();
+    let queue_note = match ahead {
+        0 => String::new(),
+        1 => " (1 vetting request ahead in queue)".to_string(),
+        n => format!(" ({n} vetting requests ahead in queue)"),
+    };
     reply(
         ctx,
         format!(
-            "⏳ Checking {} player{} ({accounts} account{}) on op.gg. This can take a few minutes.",
+            "⏳ Checking {} player{} ({accounts} account{}){queue_note}. This can take a few minutes.",
             players.len(),
             if players.len() == 1 { "" } else { "s" },
             if accounts == 1 { "" } else { "s" }

@@ -5,7 +5,7 @@ from scrape_account import (
     parse_log_current_rank,
     parse_log_graph_peaks,
     parse_log_tooltip_peak,
-    parse_opgg_current_rank,
+    parse_opgg_profile,
     parse_opgg_season_games,
     parse_opgg_season_ids,
     rank_sort_key,
@@ -55,10 +55,30 @@ class ScrapeAccountParserTests(unittest.TestCase):
         badges = parse_log_badge_peaks(html, [2025, 2026])
         self.assertEqual(badges, {2025: "Emerald 1"})
 
-        # Notice 1768265960862 (Jan 13, 2026 before null reset) belongs to the 2025 segment,
-        # not 2026!
+        # Notice 1768265960862 (Jan 13, 2026 before null reset) belongs to 2025, not 2026.
         graph = parse_log_graph_peaks(html, [2025, 2026])
+        self.assertEqual(graph[2025], "Diamond 4 50 LP")
         self.assertEqual(graph[2026], "Diamond 2 32 LP")
+
+    def test_parse_log_graph_no_reset_gap_between_2025_and_2026(self):
+        # Like Hideonmatcha#OwO: 2025 and 2026 in one continuous segment with null LP.
+        # 1740000000000 = 2025-02-19, 1784332800000 = 2026-07-18, 1787788800000 = 2026-08-27
+        html = """
+        <script>
+        if ($("#graphDD1").is(":visible")) {
+            const graphData = [[1740000000000,15],[1784332800000,20],[1787788800000,20]];
+            const lpData = {"1740000000000":20,"1784332800000":0,"1787788800000":null};
+            const rankData = {
+                "1740000000000":{"tierRankString":"Emerald II","slug":"emerald"},
+                "1784332800000":{"tierRankString":"Diamond IV","slug":"diamond"},
+                "1787788800000":{"tierRankString":"Diamond IV","slug":"diamond"}
+            };
+        }
+        </script>
+        """
+        graph = parse_log_graph_peaks(html, [2025, 2026])
+        self.assertEqual(graph[2025], "Emerald 2 20 LP")
+        self.assertEqual(graph[2026], "Diamond 4 0 LP")
 
     def test_parse_log_current_rank(self):
         modern_html = """
@@ -87,8 +107,12 @@ class ScrapeAccountParserTests(unittest.TestCase):
         self.assertEqual(parse_log_current_rank(legacy_html), "Emerald 1 45 LP")
 
     def test_parse_opgg_helpers(self):
-        body = "Stats\nRanked Solo/Duo\nEmerald 2\n40 LP\n100W 90L\n"
-        self.assertEqual(parse_opgg_current_rank(body), "Emerald 2 40 LP")
+        body = (
+            "Queue type\nRanked Solo/Duo\nEmerald 1\n58 LP\n119W 120L\nWin rate 50%\n"
+            "Diamond 4\n30 LP\nTop tier\nSeason\tTier\tLP\nS2025\t\nEmerald 2\n\t48\n"
+            "Ranked Flex\nMaster\n250 LP\nTop tier\nS2026 play style\n"
+        )
+        self.assertEqual(parse_opgg_profile(body), ("Emerald 1 58 LP", "Diamond 4 30 LP", 2026))
 
         ids = parse_opgg_season_ids([["33", "Season 2026"], ["31", "Season 2025"], ["29", "Season 2024 S3"]])
         self.assertEqual(ids, {2026: ["33"], 2025: ["31"], 2024: ["29"]})
