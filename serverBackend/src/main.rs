@@ -1,7 +1,7 @@
 use risen_backend::{
     autovetter::{Autovetter, RankVetter, StubAutovetter},
     http::{router, AppState},
-    opgg_scraper::OpggScraper,
+    uc_scraper::UcScraper,
 };
 use risen_shared::vetting::VetRules;
 use std::sync::Arc;
@@ -12,10 +12,11 @@ use tracing_subscriber::EnvFilter;
 /// - `BACKEND_BIND`    address to listen on (default `0.0.0.0:8080`)
 /// - `VET_API_KEY`     shared secret callers must send as a bearer token (required unless
 ///                     `ALLOW_NO_AUTH=true`)
-/// - `REGION`          op.gg region (default `na`)
-/// - `VETTER`          `opgg` (default) or `stub` (approves everyone, no browser)
-/// - `WEBDRIVER_URL`   Selenium server for the browser (default `http://localhost:4444`)
-/// - `VET_CACHE_HOURS` how long an account's op.gg data is reused (default 24)
+/// - `REGION`          region for League of Graphs / op.gg (default `na`)
+/// - `VETTER`          `uc` / `opgg` (default) or `stub` (approves everyone, no browser)
+/// - `PYTHON_BIN`      optional path to Python 3 executable with `seleniumbase` installed
+/// - `SCRAPER_SCRIPT`  optional path to `scrape_account.py`
+/// - `VET_CACHE_HOURS` how long an account's data is reused (default 24)
 /// - `VET_PLAYER_PAUSE_SECS` pause between players that needed the browser (default 3)
 /// - `VET_SPLIT_YEAR`  split year for requests that send no rules (default 2027)
 #[tokio::main]
@@ -40,21 +41,20 @@ async fn main() -> anyhow::Result<()> {
         tracing::warn!("ALLOW_NO_AUTH=true: /vet accepts requests without an API key");
     }
 
-    let vetter: Arc<dyn Autovetter> = match env("VETTER", "opgg").as_str() {
+    let vetter: Arc<dyn Autovetter> = match env("VETTER", "uc").as_str() {
         "stub" => {
             tracing::warn!("VETTER=stub: every player is approved without checks");
             Arc::new(StubAutovetter)
         }
-        "opgg" => {
-            let webdriver = env("WEBDRIVER_URL", "http://localhost:4444");
-            tracing::info!("vetting with op.gg through the browser at {webdriver}");
-            let scraper = OpggScraper::new(webdriver, region.clone(), Duration::from_secs(num("VET_CACHE_HOURS", 24)? * 3600));
+        "uc" | "opgg" => {
+            tracing::info!("vetting with League of Graphs (peaks) + op.gg (games) via SeleniumBase UC");
+            let scraper = UcScraper::new(region.clone(), Duration::from_secs(num("VET_CACHE_HOURS", 24)? * 3600));
             Arc::new(RankVetter {
                 source: Arc::new(scraper),
                 player_pause: Duration::from_secs(num("VET_PLAYER_PAUSE_SECS", 3)?),
             })
         }
-        other => anyhow::bail!("VETTER must be `opgg` or `stub`, not `{other}`"),
+        other => anyhow::bail!("VETTER must be `uc`, `opgg`, or `stub`, not `{other}`"),
     };
     let split_year = u16::try_from(num("VET_SPLIT_YEAR", 2027)?)?;
 

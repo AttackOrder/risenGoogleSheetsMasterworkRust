@@ -23,7 +23,6 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 axum = "0.8"
 regex.workspace = true
-thirtyfour = { version = "0.38", default-features = false, features = ["reqwest", "rustls", "cdp"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

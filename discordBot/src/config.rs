@@ -23,8 +23,8 @@ pub struct Config {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default)]
 pub struct VettingConfig {
-    /// The split players are vetted for. Peak rank counts from the season before it; games
-    /// from (split_year-2 + split_year-1) or (split_year-1 + split_year).
+    /// The split players are vetted for. Peak rank counts from `split_year-2` and `split_year-1`
+    /// (e.g. 2025 and 2026); games count in `split_year-2 + split_year-1`.
     pub split_year: u16,
     /// Solo queue games needed in two seasons combined.
     pub min_total_games: u32,

@@ -4,3 +4,5 @@ config.toml
 secrets/
 docs/.obsidian/workspace*.json
 docs/.obsidian/cache
+__pycache__/
+*.py[cod]

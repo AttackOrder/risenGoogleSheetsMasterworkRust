@@ -23,13 +23,13 @@ pub struct PlayerToVet {
 /// The eligibility rules to apply.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VetRules {
-    /// Highest rank allowed (checked against the peak in `peak_season` and the current
+    /// Highest rank allowed (checked against the peaks in `peak_seasons` and the current
     /// rank). `None`: no rank cap.
     #[serde(default)]
     pub rank_cap: Option<RankCap>,
-    /// The season whose peak rank counts, e.g. 2026.
-    pub peak_season: u16,
-    /// Pairs of seasons whose solo queue games count together, e.g. [[2025, 2026], [2026, 2027]].
+    /// The seasons whose peak ranks count, e.g. `[2025, 2026]`.
+    pub peak_seasons: Vec<u16>,
+    /// Pairs of seasons whose solo queue games count together, e.g. `[[2025, 2026]]`.
     /// The player is eligible if any pair meets both game minimums.
     pub game_windows: Vec<[u16; 2]>,
     /// Games needed in a pair of seasons combined.
@@ -43,13 +43,13 @@ pub struct VetRules {
 }
 
 impl VetRules {
-    /// The standard rules for a split in `year`: peak rank from the season before, games in
-    /// (year-2 + year-1) or (year-1 + year), 200 combined with 150 in one season, no cap.
+    /// The standard rules for a split in `year`: peak ranks from `year - 2` and `year - 1`,
+    /// games in `(year - 2) + (year - 1)` (200 combined with 150 in one season), no cap.
     pub fn for_split(year: u16) -> Self {
         Self {
             rank_cap: None,
-            peak_season: year - 1,
-            game_windows: vec![[year - 2, year - 1], [year - 1, year]],
+            peak_seasons: vec![year - 2, year - 1],
+            game_windows: vec![[year - 2, year - 1]],
             min_total_games: 200,
             min_season_games: 150,
             recheck: false,

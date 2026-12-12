@@ -53,9 +53,10 @@ disabled_holidays = []
 # end = 2027-07-11
 
 [vetting]
-# Eligibility rules the bot sends to the autovetter (op.gg, solo queue only).
-# The split players are vetted for. Peak rank counts from the season before it (2026);
-# games count in 2025+2026 or 2026+2027.
+# Eligibility rules the bot sends to the autovetter (solo queue only: peak ranks from
+# League of Graphs, game counts from op.gg).
+# The split players are vetted for. Peak rank counts from 2025 and 2026 (split_year-2 and
+# split_year-1); games count in 2025+2026.
 split_year = 2027
 # Solo queue games needed in two seasons combined, and in one of those seasons.
 min_total_games = 200
@@ -68,7 +69,7 @@ min_season_games = 150
 # sheet's hidden "Bot Settings" tab, and vetting reads the cap from there, so sheet and
 # tournament names don't matter after that. Override at creation with /newseason rank_cap:,
 # or change it later with /setrankcap (or by unhiding the tab).
-# A player's highest account (2026 peak or current rank, whichever is higher) must be at or below it.
+# A player's highest account (highest of 2025 peak, 2026 peak, or current rank) must be at or below it.
 # A tournament not listed here gets "none" (no cap); /newseason says so.
 # Writing this table replaces the whole default list, so keep every tournament you need.
 [vetting.rank_caps]

@@ -260,8 +260,8 @@ pub async fn vet_rules(data: &Data, season: &Season, recheck: bool) -> Result<(V
     let year = v.split_year;
     let rules = VetRules {
         rank_cap,
-        peak_season: year - 1,
-        game_windows: vec![[year - 2, year - 1], [year - 1, year]],
+        peak_seasons: vec![year - 2, year - 1],
+        game_windows: vec![[year - 2, year - 1]],
         min_total_games: v.min_total_games,
         min_season_games: v.min_season_games,
         recheck,
